@@ -88,26 +88,19 @@ function remote {
 	gpg --import "${key_filename}" || { echo_red "Failed to import GPG key."; exit 1; }
 
 
-	## Extract imported fingerprints:
-	imported_fingerprints=$(gpg --with-colons --fingerprint | grep -A 1 'pub' | grep 'fpr' | cut -d: -f10 | tr -d '\n')
-
-
-	## Remove spaces from the expected fingerprint for comparison:
-	formatted_expected_fingerprint=$(echo "${expected_fingerprint}" | tr -d ' ')
-
-
-	## Check if the expected fingerprint is in the list of imported fingerprints:
-	if [[ ! "${imported_fingerprints}" =~ "${formatted_expected_fingerprint}" ]]; then
-	  echo_red "The imported GPG key fingerprint does not match the expected fingerprint."
-	  exit 1
-	fi
-
-
-	## Verify the downloaded binary with the signature:
+	## Refuse REVKEYSIG and KEYREVOKED, which needs the pgp trust model, because VALIDSIG also covers revoked keys
+	## Check the primary fingerprint in field 12 even when a subkey signs:
 	echo_blue "Verifying the signature of the downloaded file ..."
-	if gpg --digest-algo SHA256 --verify "${signature_filename}" >/dev/null 2>&1; then
+	if gpg_status=$(LC_ALL=C gpg --batch --trust-model pgp --status-fd 1 --digest-algo SHA256 --verify "${signature_filename}" "${package_filename}") &&
+	    awk -v expected="${expected_fingerprint// /}" '
+	        $1 != "[GNUPG:]" { next }
+	        $2 == "NEWSIG" { signatures++ }
+	        $2 == "REVKEYSIG" || $2 == "KEYREVOKED" { revoked++ }
+	        $2 == "VALIDSIG" && NF >= 12 && $12 == toupper(expected) { matched++ }
+	        END { exit (!signatures || revoked || matched != signatures) }
+	    ' <<< "${gpg_status}"; then
 	    mkdir -p /usr/share/desktop-directories;
-	    else echo_red "Verification failed!" && sleep 5
+	    else echo_red "Signature verification failed for the expected key: ${expected_fingerprint}" && sleep 5
 	    exit 1;
 	fi
 
