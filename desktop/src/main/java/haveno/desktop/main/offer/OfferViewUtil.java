@@ -28,6 +28,9 @@ import haveno.core.locale.TradeCurrency;
 import haveno.core.locale.TraditionalCurrency;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
+import haveno.core.payment.CustomPaymentMethodAccount;
+import haveno.core.payment.CustomPaymentMethodUtil;
+import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.desktop.components.AutoTooltipLabel;
@@ -65,17 +68,25 @@ public class OfferViewUtil {
         return label;
     }
 
-    public static void showPaymentAccountWarning(String msgKey,
+    public static void showPaymentAccountWarning(PaymentAccount paymentAccount, boolean isBuyer,
                                                  HashMap<String, Boolean> paymentAccountWarningDisplayed) {
-        if (msgKey == null || paymentAccountWarningDisplayed.getOrDefault(msgKey, false)) {
+        String msgKey = paymentAccount.getPreTradeMessage(isBuyer);
+        if (msgKey == null) return;
+        PaymentMethod supportedMethod = paymentAccount instanceof CustomPaymentMethodAccount
+                ? CustomPaymentMethodUtil.findSupportedPaymentMethod(((CustomPaymentMethodAccount) paymentAccount).getPaymentMethodName()).orElse(null)
+                : null;
+        String warningId = supportedMethod == null ? msgKey : msgKey + ".supported." + supportedMethod.getId();
+        if (paymentAccountWarningDisplayed.getOrDefault(warningId, false)) {
             return;
         }
-        paymentAccountWarningDisplayed.put(msgKey, true);
+        paymentAccountWarningDisplayed.put(warningId, true);
+        String message = supportedMethod == null ? Res.get(msgKey)
+                : Res.get("payment.custom.nowSupported", supportedMethod.getDisplayString()) + "\n\n" + Res.get(msgKey);
         UserThread.runAfter(() -> {
-            new Popup().information(Res.get(msgKey))
+            new Popup().information(message)
                     .width(900)
                     .closeButtonText(Res.get("shared.iConfirm"))
-                    .dontShowAgainId(msgKey)
+                    .dontShowAgainId(warningId)
                     .show();
         }, 500, TimeUnit.MILLISECONDS);
     }
@@ -114,6 +125,11 @@ public class OfferViewUtil {
 
     public static String getPaymentMethodToolTip(Offer offer) {
         String result = Res.getWithCol("shared.paymentMethod") + " " + Res.get(offer.getPaymentMethod().getId());
+        if (offer.isCustomPaymentMethod()) {
+            String name = offer.getCustomPaymentMethodName();
+            result += "\n" + Res.get("payment.custom.offerbook.tooltip.name", name.isEmpty() ? Res.get("shared.na") : name);
+            result += "\n" + Res.get("payment.custom.offerbook.tooltip.risk");
+        }
         result += "\n" + Res.getWithCol("shared.currency") + " " + CurrencyUtil.getNameAndCode(offer.getCounterCurrencyCode());
 
         String countryCode = offer.getCountryCode();

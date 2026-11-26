@@ -26,7 +26,7 @@ public class FilteringUtils {
         if (StringUtils.containsIgnoreCase(offer.getId(), filterString)) {
             return true;
         }
-        if (StringUtils.containsIgnoreCase(offer.getPaymentMethod().getDisplayString(), filterString)) {
+        if (StringUtils.containsIgnoreCase(offer.getPaymentMethodDisplayString(), filterString)) {
             return true;
         }
         return false;

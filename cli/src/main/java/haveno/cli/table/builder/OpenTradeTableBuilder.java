@@ -55,7 +55,7 @@ class OpenTradeTableBuilder extends AbstractTradeListBuilder {
             colAmount.addRow(t.getAmount());
             colMixedAmount.addRow(t.getTradeVolume());
             colCurrency.addRow(toPaymentCurrencyCode.apply(t));
-            colPaymentMethod.addRow(t.getOffer().getPaymentMethodShortName());
+            colPaymentMethod.addRow(toPaymentMethod.apply(t.getOffer()));
             colRole.addRow(t.getRole());
         });
     }
