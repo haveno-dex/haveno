@@ -34,6 +34,7 @@ import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.PaymentAccountFactory;
+import haveno.core.payment.payload.CustomPaymentMethodAccountPayload;
 import haveno.core.payment.payload.PaymentAccountPayload;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.payment.payload.ZelleAccountPayload;
@@ -165,6 +166,11 @@ public class TradeTest {
     @Test
     public void testPeerPaymentAccountPayloadTypeMustMatchContractMethod() throws Exception {
         assertPeerPaymentAccountRejected(new ZelleAccountPayload(PaymentMethod.REVOLUT_ID, "id"), PaymentMethod.REVOLUT_ID);
+    }
+
+    @Test
+    public void testCustomPeerPaymentAccountPayloadMustBeForCustomOffer() throws Exception {
+        assertPeerPaymentAccountRejected(new CustomPaymentMethodAccountPayload(PaymentMethod.CUSTOM_ID, "id"), PaymentMethod.CUSTOM_ID);
     }
 
     @Test

@@ -1287,8 +1287,7 @@ public class TakeOfferView extends ActivatableViewAndModel<AnchorPane, TakeOffer
     }
 
     private void maybeShowAccountWarning(PaymentAccount paymentAccount, boolean isBuyer) {
-        String msgKey = paymentAccount.getPreTradeMessage(!isBuyer);
-        OfferViewUtil.showPaymentAccountWarning(msgKey, paymentAccountWarningDisplayed);
+        OfferViewUtil.showPaymentAccountWarning(paymentAccount, !isBuyer, paymentAccountWarningDisplayed);
     }
 
     private Tuple2<Label, VBox> getTradeInputBox(HBox amountValueBox, String promptText) {

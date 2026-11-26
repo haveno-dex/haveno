@@ -32,6 +32,7 @@ import haveno.core.notifications.MobileNotificationService;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferBookService;
 import haveno.core.offer.OfferDirection;
+import haveno.core.payment.PaymentAccountUtil;
 import haveno.core.provider.price.MarketPrice;
 import haveno.core.provider.price.PriceFeedService;
 import haveno.core.user.User;
@@ -124,6 +125,7 @@ public class MarketAlerts {
             user.getMarketAlertFilters().stream()
                     .filter(marketAlertFilter -> !offer.isMyOffer(keyRing))
                     .filter(marketAlertFilter -> offer.getPaymentMethod().equals(marketAlertFilter.getPaymentAccount().getPaymentMethod()))
+                    .filter(marketAlertFilter -> !offer.isCustomPaymentMethod() || PaymentAccountUtil.isPaymentAccountValidForOffer(offer, marketAlertFilter.getPaymentAccount()))
                     .filter(marketAlertFilter -> marketAlertFilter.notContainsAlertId(alertId))
                     .forEach(marketAlertFilter -> {
                         int triggerValue = marketAlertFilter.getTriggerValue();
@@ -166,7 +168,7 @@ public class MarketAlerts {
                                     FormattingUtils.formatPrice(offerPrice),
                                     FormattingUtils.formatToPercentWithSymbol(ratio / 10000d),
                                     marketDir,
-                                    Res.get(offer.getPaymentMethod().getId()),
+                                    offer.getPaymentMethodDisplayString(),
                                     shortOfferId);
                             MobileMessage message = new MobileMessage(Res.get("account.notifications.marketAlert.message.title"),
                                     msg,

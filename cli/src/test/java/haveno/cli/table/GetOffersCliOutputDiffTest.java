@@ -4,10 +4,13 @@ import haveno.cli.AbstractCliTest;
 import haveno.cli.table.builder.TableBuilder;
 import haveno.proto.grpc.OfferInfo;
 import lombok.extern.slf4j.Slf4j;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
 import static haveno.cli.table.builder.TableType.OFFER_TBL;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static protobuf.OfferDirection.BUY;
 import static protobuf.OfferDirection.SELL;
 
@@ -102,6 +105,14 @@ public class GetOffersCliOutputDiffTest extends AbstractCliTest {
     private void getAvailableSellBchOffers() {
         var offers = bobClient.getOffers(SELL.name(), "BCH");
         printAndCheckDiffs(offers, SELL.name(), "BCH");
+    }
+
+    @Test
+    public void testCustomPaymentMethodNameIsShownAfterTheMethod() {
+        OfferInfo.Builder offer = OfferInfo.newBuilder().setBaseCurrencyCode("XMR").setCounterCurrencyCode("KES").setPaymentMethodShortName("Custom");
+        String table = new TableBuilder(OFFER_TBL, List.of(offer.build(), offer.setCustomPaymentMethodName("Orange Money").build())).build().toString();
+        assertTrue(table.contains("Custom: Orange Money"));
+        assertFalse(table.replaceFirst("Custom: Orange Money", "").contains("Custom:"));
     }
 
     private void printAndCheckDiffs(List<OfferInfo> offers,

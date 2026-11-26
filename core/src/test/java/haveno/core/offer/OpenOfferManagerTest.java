@@ -25,6 +25,7 @@ import haveno.core.offer.messages.SignOfferRequest;
 import haveno.core.offer.messages.SignOfferResponse;
 import haveno.core.offer.messages.OfferAvailabilityRequest;
 import haveno.core.offer.placeoffer.PlaceOfferProtocol;
+import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.trade.ArbitratorTrade;
@@ -1777,6 +1778,77 @@ public class OpenOfferManagerTest {
             verify(request.getOfferPayload()).setArbitratorSignature(signature.capture());
             assertTrue(HavenoUtils.isSignatureValid(keyRing.getPubKeyRing(), request.getOfferPayload().getSignatureHash(), signature.getValue()));
         }
+    }
+
+    @Test
+    public void testSigningRequiresNameAndTradeLimitOfCustomPaymentMethod() throws Exception {
+        keyRing.generateKeys(null);
+        try (SigningRequestContext context = new SigningRequestContext()) {
+            SignOfferRequest request = context.request("offer", context.makerKeys);
+            OfferPayload payload = request.getOfferPayload();
+            when(payload.getPaymentMethodId()).thenReturn(PaymentMethod.CUSTOM_ID);
+            when(payload.getBaseCurrencyCode()).thenReturn("XMR");
+            when(context.walletService.verifyReserveTx(anyString(), any(), any(), any(), any(), anyString(), anyString(), anyString(), anyString(), any()))
+                    .thenReturn(new MoneroTx().setFee(BigInteger.ONE));
+
+            // refuse a missing name, a name which is not valid and an amount above the trade limit
+            long tradeLimit = PaymentMethod.getPaymentMethod(PaymentMethod.CUSTOM_ID).getMaxTradeLimit("USD").longValueExact();
+            context.receive(request);
+            context.executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            when(payload.getExtraDataMap()).thenReturn(Map.of(OfferPayload.CUSTOM_PAYMENT_METHOD_NAME, "Orange\nMoney"));
+            context.receive(request);
+            context.executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            when(payload.getExtraDataMap()).thenReturn(Map.of(OfferPayload.CUSTOM_PAYMENT_METHOD_NAME, "Orange Money"));
+            when(payload.getAmount()).thenReturn(tradeLimit + 1);
+            context.receive(request);
+            context.executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            verify(payload, never()).setArbitratorSignature(any());
+            verify(context.p2p, times(3)).sendEncryptedDirectMessage(eq(context.maker), eq(context.makerKeys),
+                    argThat(envelope -> envelope instanceof AckMessage && !((AckMessage) envelope).isSuccess()), any());
+
+            // sign a named offer at the trade limit
+            when(payload.getAmount()).thenReturn(tradeLimit);
+            context.receive(request);
+            context.executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            verify(payload).setArbitratorSignature(any());
+        }
+    }
+
+    @Test
+    public void testClonesConflictByNameOfCustomPaymentMethod() throws Exception {
+        OpenOfferManager originalManager = HavenoUtils.openOfferManager;
+        try {
+            OpenOfferManager manager = createOfferManager(mock(P2PService.class), mock(OfferBookService.class), mock(XmrConnectionService.class));
+            OpenOffer openOffer = new OpenOffer(customOffer("source", "Orange Money"));
+            openOffer.setState(OpenOffer.State.AVAILABLE);
+            manager.getObservableList().add(openOffer);
+            Offer sameName = customOffer("clone", "orange-money");
+            Offer otherName = customOffer("clone", "Airtel Money");
+            Offer noValidName = customOffer("clone", "--");
+            assertTrue(manager.hasConflictingClone(sameName, openOffer));
+            assertFalse(manager.hasConflictingClone(otherName, openOffer));
+            assertTrue(manager.hasConflictingClone(noValidName, openOffer));
+
+            // peers apply the same rule to the offers they receive
+            var isDuplicateClone = OfferBookService.class.getDeclaredMethod("isDuplicateClone", OfferPayload.class, OfferPayload.class);
+            isDuplicateClone.setAccessible(true);
+            assertTrue((boolean) isDuplicateClone.invoke(null, sameName.getOfferPayload(), openOffer.getOffer().getOfferPayload()));
+            assertFalse((boolean) isDuplicateClone.invoke(null, otherName.getOfferPayload(), openOffer.getOffer().getOfferPayload()));
+            assertTrue((boolean) isDuplicateClone.invoke(null, noValidName.getOfferPayload(), openOffer.getOffer().getOfferPayload()));
+        } finally {
+            HavenoUtils.openOfferManager = originalManager;
+        }
+    }
+
+    private static Offer customOffer(String id, String name) {
+        OfferPayload payload = mock(OfferPayload.class);
+        when(payload.getId()).thenReturn(id);
+        when(payload.getPaymentMethodId()).thenReturn(PaymentMethod.CUSTOM_ID);
+        when(payload.getBaseCurrencyCode()).thenReturn("XMR");
+        when(payload.getCounterCurrencyCode()).thenReturn("KES");
+        when(payload.getReserveTxKeyImages()).thenReturn(List.of("reserve"));
+        when(payload.getExtraDataMap()).thenReturn(Map.of(OfferPayload.CUSTOM_PAYMENT_METHOD_NAME, name));
+        return new Offer(payload);
     }
 
     private class SigningRequestContext implements AutoCloseable {

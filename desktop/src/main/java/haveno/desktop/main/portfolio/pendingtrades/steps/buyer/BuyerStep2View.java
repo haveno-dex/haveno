@@ -56,6 +56,7 @@ import haveno.desktop.components.paymentmethods.PaysafeForm;
 import haveno.desktop.components.paymentmethods.CashDepositForm;
 import haveno.desktop.components.paymentmethods.CelPayForm;
 import haveno.desktop.components.paymentmethods.ChaseQuickPayForm;
+import haveno.desktop.components.paymentmethods.CustomPaymentMethodForm;
 import haveno.desktop.components.paymentmethods.ZelleForm;
 import haveno.desktop.components.paymentmethods.DomesticWireTransferForm;
 import haveno.desktop.components.paymentmethods.F2FForm;
@@ -529,6 +530,9 @@ public class BuyerStep2View extends TradeStepView {
             case PaymentMethod.KASPI_ID:
                 paymentAccountGridRow = KaspiForm.addFormForBuyer(paymentAccountGridPane, paymentAccountGridRow, paymentAccountPayload);
                 break;
+            case PaymentMethod.CUSTOM_ID:
+                paymentAccountGridRow = CustomPaymentMethodForm.addFormForBuyer(paymentAccountGridPane, paymentAccountGridRow, paymentAccountPayload, trade.getOffer());
+                break;
             default:
                 log.error("Not supported PaymentMethod: " + paymentMethodId);
         }
@@ -554,7 +558,8 @@ public class BuyerStep2View extends TradeStepView {
         paymentFields.finish(model.isBlockChainMethod());
         paymentAccountGridPane = createGridPane();
         Label title = new Label(model.isBlockChainMethod() ? Res.get("portfolio.pending.tradeView.sendCryptoAmount", model.getFiatVolume()) :
-                Res.get("portfolio.pending.tradeView.sendAmount", model.getFiatVolume(), Res.get(paymentMethodId)));
+                Res.get("portfolio.pending.tradeView.sendAmount", model.getFiatVolume(),
+                        PaymentMethod.CUSTOM_ID.equals(paymentMethodId) ? trade.getOffer().getPaymentMethodDisplayString() : Res.get(paymentMethodId)));
         title.setWrapText(true);
         title.getStyleClass().add("trade-action-title");
         paymentAccountGridPane.add(title, 0, 0, 2, 1);
