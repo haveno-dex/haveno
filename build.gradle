@@ -735,6 +735,7 @@ configure(project(':core')) {
 
     tasks.named('processResources').configure {
         dependsOn tasks.named('havenoDeps') // before both test and build
+        exclude 'bin/*.log*' // written beside the binaries when tests run them
     }
 }
 
