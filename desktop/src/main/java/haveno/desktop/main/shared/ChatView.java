@@ -275,7 +275,7 @@ public class ChatView extends AnchorPane {
         sendButton.setDefaultButton(true);
         sendButton.setOnAction(e -> onTrySendMessage());
         sendButton.setStyle("-fx-pref-width: 125; -fx-min-width: 110; -fx-padding: 3 3 3 3;");
-        inputTextAreaTextSubscription = EasyBind.subscribe(inputTextArea.textProperty(), t -> sendButton.setDisable(t.isEmpty()));
+        inputTextAreaTextSubscription = EasyBind.subscribe(inputTextArea.textProperty(), t -> sendButton.setDisable(t.isBlank()));
 
         Button uploadButton = new AutoTooltipButton(Res.get("support.addAttachments"));
         uploadButton.setOnAction(e -> onRequestUpload());
@@ -653,7 +653,7 @@ public class ChatView extends AnchorPane {
 
     private void onTrySendMessage() {
         if (supportManager.isBootstrapped()) {
-            String text = inputTextArea.getText();
+            String text = inputTextArea.getText().strip();
             if (!text.isEmpty()) {
                 if (text.length() < 5_000) {
                     onSendMessage(text);
@@ -898,7 +898,7 @@ public class ChatView extends AnchorPane {
             messageListView.prefWidthProperty().bind(widthProperty);
             this.prefWidthProperty().bind(widthProperty);
             chatMessages.addListener(disputeDirectMessageListListener);
-            inputTextAreaTextSubscription = EasyBind.subscribe(inputTextArea.textProperty(), t -> sendButton.setDisable(t.isEmpty()));
+            inputTextAreaTextSubscription = EasyBind.subscribe(inputTextArea.textProperty(), t -> sendButton.setDisable(t.isBlank()));
         }
     }
 
