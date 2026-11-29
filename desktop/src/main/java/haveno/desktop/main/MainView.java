@@ -280,12 +280,11 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         priceAndBalance.getStyleClass().add("nav-price-balance");
 
         HBox navPane = new HBox(primaryNav, priceAndBalance) {{
-            setLeftAnchor(this, 0d);
-            setRightAnchor(this, 0d);
-            setTopAnchor(this, 0d);
-            setMinHeight(66);
-            setPrefHeight(66);
-            setPadding(new Insets(1, 10, 0, 10));
+            setLeftAnchor(this, 15d);
+            setRightAnchor(this, 15d);
+            setTopAnchor(this, 12d);
+            setMinHeight(56);
+            setPrefHeight(56);
             getStyleClass().add("top-navigation");
         }};
         navPane.setAlignment(Pos.CENTER);
@@ -301,7 +300,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
             setId("nav-secondary-container");
             setLeftAnchor(this, 0d);
             setRightAnchor(this, 0d);
-            setTopAnchor(this, 82d); // nav height + content-pane top gap; underline must meet the subtab divider
+            setTopAnchor(this, 84d); // nav height + content-pane top gap; underline must meet the subtab divider
         }};
         secondaryNavContainer.setPickOnBounds(false);
         secondaryNavContainer.getChildren().add(secondaryNav);
@@ -310,7 +309,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
             getStyleClass().add("content-pane");
             setLeftAnchor(this, 0d);
             setRightAnchor(this, 0d);
-            setTopAnchor(this, 66d);
+            setTopAnchor(this, 68d);
             setBottomAnchor(this, 0d);
         }};
 
