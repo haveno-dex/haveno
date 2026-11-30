@@ -968,6 +968,36 @@ public class TradeTest {
             assertThrows(IllegalStateException.class, fixture::receive);
             verify(fixture.manager, never()).sendAckMessage(any(), any(), any(), anyBoolean(), any(), any());
             verify(fixture.mailbox, never()).removeMailboxMsg(any());
+
+            // the peer's next send is saved before it is acked
+            doNothing().when(fixture.manager).persistNowAndWait();
+            fixture.receive();
+            InOrder order = inOrder(fixture.manager);
+            order.verify(fixture.manager, times(2)).persistNowAndWait();
+            order.verify(fixture.manager).sendAckMessage(any(), any(), eq(fixture.message), eq(true), any(), any());
+        }
+    }
+
+    @Test
+    public void testIgnoredCancelMessagesAreNotPersisted() {
+        try (CancelFixture fixture = new CancelFixture()) {
+            fixture.receive();
+            fixture.receive(); // a repeat is only acked
+            verify(fixture.manager).persistNowAndWait();
+            verify(fixture.manager, times(2)).sendAckMessage(any(), any(), any(), eq(true), any(), any());
+
+            // requests to cancel a trade which cannot be canceled are declined once, saving only the decline and its request
+            when(fixture.trade.isCancelPermitted()).thenReturn(false);
+            for (int i = 0; i < 3; i++) fixture.receive(new CancelTradeMessage("trade-id", fixture.peer.getNodeAddress(), "uid-" + i, false, null, "multisig"));
+            verify(fixture.mailbox).sendEncryptedMailboxMessage(any(), any(), any(CancelTradeMessage.class), any());
+            verify(fixture.manager, times(3)).persistNowAndWait();
+            verify(fixture.manager, times(5)).sendAckMessage(any(), any(), any(), eq(true), any(), any());
+
+            // an arbitrator has no trade peer to cancel with
+            when(fixture.trade.getTradePeer()).thenReturn(null);
+            fixture.receive(new CancelTradeMessage("trade-id", fixture.peer.getNodeAddress(), "uid-3", false, null, "multisig"));
+            verify(fixture.manager, times(3)).persistNowAndWait();
+            verify(fixture.manager, times(5)).sendAckMessage(any(), any(), any(), eq(true), any(), any());
         }
     }
 

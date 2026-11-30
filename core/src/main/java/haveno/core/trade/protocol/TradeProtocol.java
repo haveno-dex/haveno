@@ -136,6 +136,8 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
     private Timer cancelResendTimer;
     private int numCancelMessageResends = 0;
     private boolean lastCancelSendArrived;
+    private boolean cancelSavePending; // the peer's applied or declined cancel message is not saved yet
+    private boolean ineligibleCancelDeclined;
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Constructor
@@ -897,13 +899,19 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                         log.info("Acking CancelTradeMessage for {} {} again because it was already processed", trade.getClass().getSimpleName(), trade.getId());
                     } else if (!trade.isCancelPermitted()) {
                         log.info("Ignoring CancelTradeMessage for {} {} because the trade can no longer be canceled", trade.getClass().getSimpleName(), trade.getId());
-                        if (!message.isDeclined() && !trade.isPayoutPublished()) sendCancelTradeMessage(true, null, () -> {}, errorMessage -> log.warn("Error declining to cancel {} {}: {}", trade.getClass().getSimpleName(), trade.getId(), errorMessage));
+                        if (!message.isDeclined() && !trade.isPayoutPublished() && !ineligibleCancelDeclined) { // declined once, so each further request is only acked
+                            sendCancelTradeMessage(true, null, () -> {}, errorMessage -> log.warn("Error declining to cancel {} {}: {}", trade.getClass().getSimpleName(), trade.getId(), errorMessage));
+                            ineligibleCancelDeclined = true;
+                            cancelSavePending = true; // keep the declined uid, since a restart can make the trade cancelable again
+                        }
                     } else if (message.isDeclined()) {
                         if (self.getCancelState() == CancelState.REQUESTED && peer.getCancelState() != CancelState.REQUESTED) { // a stale decline cannot undo the peer's later request
+                            cancelSavePending = true;
                             self.setCancelState(CancelState.DECLINED);
                             notifyCancel("Cancel Declined", "declined");
                         }
                     } else if ((peer.getCancelState() == CancelState.REQUESTED || peer.canRequestCancel(self)) && (trade.isSeller() || message.getPayoutTxHex() != null)) {
+                        cancelSavePending = true;
                         if (message.getUpdatedMultisigHex() != null) peer.setUpdatedMultisigHex(message.getUpdatedMultisigHex(), true);
                         if (trade.isBuyer() && !trade.isCancelSigned()) peer.setCancelPayoutTxHex(message.getPayoutTxHex()); // the seller's latest payout tx, unless already signed
                         boolean isNew = peer.getCancelState() != CancelState.REQUESTED && (trade.isBuyer() || self.getCancelState() != CancelState.REQUESTED); // a new request or agreement this trader can act on
@@ -928,7 +936,8 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                     log.warn("Error processing CancelTradeMessage for {} {}: {}", trade.getClass().getSimpleName(), trade.getId(), e.getMessage(), e);
                 } finally {
                     try {
-                        processModel.getTradeManager().persistNowAndWait(); // keep the request or answer before acking it and removing it from the mailbox
+                        if (cancelSavePending) processModel.getTradeManager().persistNowAndWait(); // keep the request or answer before acking it and removing it from the mailbox
+                        cancelSavePending = false;
                     } catch (Exception e) {
                         log.warn("Error persisting CancelTradeMessage for {} {}: {}", trade.getClass().getSimpleName(), trade.getId(), e.getMessage(), e);
                         throw e;
