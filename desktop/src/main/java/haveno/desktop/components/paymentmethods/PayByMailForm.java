@@ -30,7 +30,6 @@ import haveno.core.util.coin.CoinFormatter;
 import haveno.core.util.validation.InputValidator;
 import haveno.desktop.components.InputTextField;
 import haveno.desktop.util.Layout;
-import javafx.collections.FXCollections;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.GridPane;
 
@@ -75,8 +74,7 @@ public class PayByMailForm extends PaymentMethodForm {
     public void addFormForAddAccount() {
         gridRowFrom = gridRow + 1;
 
-        addTradeCurrencyComboBox();
-        currencyComboBox.setItems(FXCollections.observableArrayList(CurrencyUtil.getAllSortedTraditionalCurrencies()));
+        addSearchableTradeCurrencyComboBox(CurrencyUtil.getAllSortedTraditionalCurrencies());
 
         InputTextField contactField = addInputTextField(gridPane, ++gridRow,
                 Res.get("payment.payByMail.contact"));
