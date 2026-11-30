@@ -63,6 +63,7 @@ import haveno.core.util.coin.CoinFormatter;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.desktop.Navigation;
 import haveno.desktop.components.AutoTooltipLabel;
+import haveno.desktop.components.AutocompleteComboBox;
 import haveno.desktop.components.InfoAutoTooltipLabel;
 import haveno.desktop.components.indicator.TxConfidenceIndicator;
 import haveno.desktop.main.MainView;
@@ -167,6 +168,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.Currency;
 import java.util.HashMap;
@@ -1215,28 +1217,42 @@ public class GUIUtil {
                                                                                                    Consumer<TradeCurrency> onTradeCurrencySelectedHandler) {
         gridRow = addRegionCountry(gridPane, gridRow, onCountrySelectedHandler);
 
-        ComboBox<TradeCurrency> currencyComboBox = FormBuilder.addComboBox(gridPane, ++gridRow,
-                Res.get("shared.currency"));
-        currencyComboBox.setPromptText(Res.get("list.currency.select"));
-        currencyComboBox.setItems(FXCollections.observableArrayList(CurrencyUtil.getAllSortedTraditionalCurrencies()));
+        ComboBox<TradeCurrency> currencyComboBox = addSearchableTradeCurrencyComboBox(gridPane, ++gridRow,
+                CurrencyUtil.getAllSortedTraditionalCurrencies(), onTradeCurrencySelectedHandler);
+        currencyComboBox.setDisable(true);
 
+        return new Tuple2<>(currencyComboBox, gridRow);
+    }
+
+    // searchable pulldown for a long list of currencies; the handler gets each currency the user confirms
+    public static AutocompleteComboBox<TradeCurrency> addSearchableTradeCurrencyComboBox(GridPane gridPane,
+                                                                                          int gridRow,
+                                                                                          Collection<? extends TradeCurrency> currencies,
+                                                                                          Consumer<TradeCurrency> onTradeCurrencySelectedHandler) {
+        AutocompleteComboBox<TradeCurrency> currencyComboBox = FormBuilder.addAutocompleteComboBox(gridPane, gridRow,
+                Res.get("list.currency.select"), 0);
+        currencyComboBox.setAutocompleteItems(new ArrayList<>(currencies));
+        currencyComboBox.setCellFactory(getTradeCurrencyCellFactoryNameAndCode());
+        currencyComboBox.setEditorGraphic(GUIUtil::getCurrencyFieldGraphic);
         currencyComboBox.setConverter(new StringConverter<>() {
             @Override
             public String toString(TradeCurrency currency) {
-                return currency.getNameAndCode();
+                return currency != null ? currency.getNameAndCode() : "";
             }
 
             @Override
             public TradeCurrency fromString(String string) {
-                return null;
+                return currencyComboBox.getItems().stream()
+                        .filter(item -> item.getNameAndCode().equals(string))
+                        .findAny().orElse(null);
             }
         });
-        currencyComboBox.setDisable(true);
+        currencyComboBox.setOnChangeConfirmed(e -> {
+            TradeCurrency currency = currencyComboBox.getSelectionModel().getSelectedItem();
+            if (currency != null) onTradeCurrencySelectedHandler.accept(currency);
+        });
 
-        currencyComboBox.setOnAction(e ->
-                onTradeCurrencySelectedHandler.accept(currencyComboBox.getSelectionModel().getSelectedItem()));
-
-        return new Tuple2<>(currencyComboBox, gridRow);
+        return currencyComboBox;
     }
 
     public static int addRegionCountry(GridPane gridPane,

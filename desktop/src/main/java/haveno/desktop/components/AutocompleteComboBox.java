@@ -24,6 +24,8 @@ import haveno.common.util.Utilities;
 import haveno.desktop.util.Accessibility;
 import javafx.beans.InvalidationListener;
 import javafx.beans.property.ReadOnlyObjectWrapper;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.ObservableValue;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.event.ActionEvent;
@@ -34,6 +36,8 @@ import javafx.geometry.Orientation;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.AccessibleAttribute;
 import javafx.scene.Node;
+import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollBar;
@@ -235,7 +239,7 @@ public class AutocompleteComboBox<T> extends JFXComboBox<T> {
             T selected = getSelectionModel().getSelectedItem();
             if (selected != null && selected.equals(getConverter().fromString(text))) {
                 confirmChange(handler, e);
-                getParent().requestFocus();
+                leaveEditor();
                 return;
             }
 
@@ -244,9 +248,35 @@ public class AutocompleteComboBox<T> extends JFXComboBox<T> {
             if (text.isEmpty()) {
                 confirmChange(handler, e);
                 if (!getEditor().isHover()) {
-                    getParent().requestFocus();
+                    leaveEditor();
                     UserThread.execute(this::restoreCommittedValue);
                 }
+            }
+        });
+    }
+
+    // Leave the editor, so the next focus starts a fresh search, unless the focus already moved on as with [TAB].
+    // The parent takes the focus, and a [TAB] there continues from this control as if the focus had stayed.
+    private void leaveEditor() {
+        Scene scene = getScene();
+        if (scene == null) return;
+        Node owner = scene.getFocusOwner();
+        if (owner != null && owner != this && owner.getScene() == scene) return; // a confirmed change may have removed the new owner
+        Parent parent = getParent();
+        parent.requestFocus();
+        if (scene.getFocusOwner() != parent) return;
+        EventHandler<KeyEvent> tabFromHere = e -> {
+            if (e.getCode() != KeyCode.TAB || e.getTarget() != parent) return;
+            if (getParent() != parent || !isVisible() || isDisabled()) return;
+            e.consume();
+            fireEvent(e.copyFor(this, this));
+        };
+        parent.addEventFilter(KeyEvent.KEY_PRESSED, tabFromHere);
+        scene.focusOwnerProperty().addListener(new ChangeListener<>() {
+            @Override
+            public void changed(ObservableValue<? extends Node> obs, Node old, Node current) {
+                parent.removeEventFilter(KeyEvent.KEY_PRESSED, tabFromHere);
+                scene.focusOwnerProperty().removeListener(this);
             }
         });
     }
@@ -254,7 +284,10 @@ public class AutocompleteComboBox<T> extends JFXComboBox<T> {
     // Run the handler; the value it leaves is the one a canceled search returns to.
     private void confirmChange(EventHandler<Event> handler, Event event) {
         handler.handle(event);
-        if (getValue() != null) valueBeforeSearch = getValue();
+        if (getValue() != null) {
+            committedValue = getValue();
+            valueBeforeSearch = committedValue;
+        }
     }
 
     // --- focus and click behavior ---
@@ -337,9 +370,9 @@ public class AutocompleteComboBox<T> extends JFXComboBox<T> {
         shownItems = pool.stream()
                 .filter(matchesQuery)
                 .collect(Collectors.toList());
+        int caret = Math.min(getEditor().getCaretPosition(), query.length()); // read before the reset and setText move it
         resetSelection();
         setItems(FXCollections.observableList(shownItems));
-        int caret = Math.min(getEditor().getCaretPosition(), query.length()); // read before setText resets it
         getEditor().setText(query);
         getEditor().positionCaret(caret);
     }
@@ -348,6 +381,7 @@ public class AutocompleteComboBox<T> extends JFXComboBox<T> {
         shownItems = new ArrayList<>(items);
         resetSelection();
         setItems(FXCollections.observableList(shownItems));
+        resetSelection(); // the popup's list reselects an item that was set while filtered out
         getEditor().setText("");
     }
 
@@ -356,7 +390,7 @@ public class AutocompleteComboBox<T> extends JFXComboBox<T> {
     // Remember the last confirmed value and restore it when the editor loses focus with unmatched text.
     private void trackCommittedValue() {
         valueProperty().addListener((obs, old, value) -> {
-            if (value != null) committedValue = value;
+            if (value != null && !isShowing()) committedValue = value; // an arrowed popup row is still tentative
         });
         getEditor().focusedProperty().addListener((obs, wasFocused, focused) -> {
             if (focused) return;
@@ -389,7 +423,7 @@ public class AutocompleteComboBox<T> extends JFXComboBox<T> {
             committedValue = valueBeforeSearch;
             getSelectionModel().select(valueBeforeSearch);
             getEditor().setText(asString(valueBeforeSearch));
-            getParent().requestFocus();
+            leaveEditor();
         };
         addEventFilter(KeyEvent.KEY_PRESSED, cancel);
         popupList.addEventFilter(KeyEvent.KEY_PRESSED, cancel);
