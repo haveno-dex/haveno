@@ -11,4 +11,4 @@ Terminal=false
 Type=Application
 MimeType=
 X-AppImage-Name=Haveno
-StartupWMClass=Haveno
+StartupWMClass=haveno.desktop.app.HavenoApp
