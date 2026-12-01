@@ -106,13 +106,9 @@ public class WesternUnionForm extends PaymentMethodForm {
 
     private void onCountrySelected(Country country) {
         selectedCountry = country;
+        setDefaultTradeCurrency(country);
         if (country != null) {
             getCountryBasedPaymentAccount().setCountry(country);
-            String countryCode = country.code;
-            TradeCurrency currency = CurrencyUtil.getCurrencyByCountryCode(countryCode);
-            paymentAccount.setSingleTradeCurrency(currency);
-            currencyComboBox.setDisable(false);
-            currencyComboBox.getSelectionModel().select(currency);
             updateFromInputs();
             applyIsStateRequired();
             cityInputTextField.setText("");

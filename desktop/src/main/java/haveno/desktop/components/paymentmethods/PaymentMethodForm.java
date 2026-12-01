@@ -22,6 +22,7 @@ import haveno.common.util.Tuple3;
 import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitness;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.locale.Country;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.TraditionalCurrency;
 import haveno.core.locale.Res;
@@ -272,6 +273,20 @@ public abstract class PaymentMethodForm {
                         Utilities.bytesAsHexString(paymentAccount.getPaymentAccountPayload().getSalt())),
                         Utilities.bytesAsHexString(paymentAccount.getPaymentAccountPayload().getSalt()));
             }
+        }
+    }
+
+    void setDefaultTradeCurrency(Country country) {
+        currencyComboBox.setDisable(country == null);
+        if (country == null) {
+            currencyComboBox.setValue(null);
+            paymentAccount.getTradeCurrencies().clear();
+            paymentAccount.setSelectedTradeCurrency(null);
+            updateAllInputsValid();
+        } else {
+            TradeCurrency currency = CurrencyUtil.getCurrencyByCountryCode(country.code);
+            paymentAccount.setSingleTradeCurrency(currency);
+            currencyComboBox.getSelectionModel().select(currency);
         }
     }
 
