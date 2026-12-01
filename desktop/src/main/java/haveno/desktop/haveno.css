@@ -363,6 +363,21 @@
     -fx-fill: -bs-rd-font-lighter;
 }
 
+/* clear button of a search field */
+.search-clear-button {
+    -fx-background-color: transparent;
+    -fx-padding: 0 10 0 6;
+    -fx-cursor: hand;
+}
+
+.search-clear-button > .glyph-icon {
+    -fx-fill: -bs-rd-font-lighter;
+}
+
+.search-clear-button:hover > .glyph-icon {
+    -fx-fill: -bs-text-color;
+}
+
 /* Context menus: rounded card with a soft hover tint on items */
 .context-menu {
     -fx-min-width: 190;
@@ -1652,6 +1667,11 @@ tree-table-view:focused {
 
 .wizard-search-icon {
     -fx-fill: -bs-login-prompt-text;
+}
+
+/* the text ends before the trailing icon */
+.wizard-search-field {
+    -fx-padding: 10 32 10 13;
 }
 
 /* the .list-view prefix outranks the theme rules that would re-add a square border */
