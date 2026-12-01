@@ -231,7 +231,7 @@ public class AutocompleteComboBox<T> extends JFXComboBox<T> {
      */
     public final void setOnChangeConfirmed(EventHandler<Event> handler) {
         changeConfirmedHandler = handler;
-        setOnHidden(e -> {
+        setOnHidden(handler == null ? null : e -> {
             if (canceling) return;
             String text = getEditor().getText();
 

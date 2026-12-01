@@ -194,6 +194,19 @@ public class PaymentAccountsTest {
     }
 
     @Test
+    public void testLocalizedCountryChoicesHaveUniqueCodes() {
+        Locale previous = Locale.getDefault(Locale.Category.DISPLAY);
+        try {
+            Locale.setDefault(Locale.Category.DISPLAY, Locale.FRENCH);
+            List<String> codes = CountryUtil.getAllCountries().stream().map(country -> country.code).toList();
+            assertTrue(codes.containsAll(List.of("GE", "BW", "IR")));
+            assertEquals(codes.size(), Set.copyOf(codes).size());
+        } finally {
+            Locale.setDefault(Locale.Category.DISPLAY, previous);
+        }
+    }
+
+    @Test
     public void testPaymentFormSupportedCountries() {
         Res.setup();
         List<Country> allCountries = CountryUtil.getAllCountries();

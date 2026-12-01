@@ -116,7 +116,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private final User user;
     private TextField xmrExplorerTextField;
     private ComboBox<String> userLanguageComboBox;
-    private ComboBox<Country> userCountryComboBox;
+    private AutocompleteComboBox<Country> userCountryComboBox;
     private ComboBox<Integer> repeatNotificationSoundComboBox;
     private AutocompleteComboBox<TradeCurrency> preferredTradeCurrencyComboBox;
 
@@ -263,10 +263,8 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
 
         userLanguageComboBox = addComboBox(optionsGridPane, gridRow,
                 Res.get("shared.language"), Layout.FIRST_ROW_DISTANCE);
-        userCountryComboBox = addComboBox(optionsGridPane, ++gridRow,
-                Res.get("shared.country"));
-        userCountryComboBox.setButtonCell(GUIUtil.getComboBoxButtonCell(Res.get("shared.country"), userCountryComboBox,
-                false));
+        userCountryComboBox = addAutocompleteComboBox(optionsGridPane, ++gridRow,
+                Res.get("shared.country"), 0);
 
         Tuple2<TextField, Button> xmrExp = addTextFieldWithEditButton(optionsGridPane, ++gridRow, Res.get("setting.preferences.explorer"));
         xmrExplorerTextField = xmrExp.first;
@@ -790,20 +788,23 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             }
         });
 
-        userCountryComboBox.setItems(countries);
-        userCountryComboBox.getSelectionModel().select(preferences.getUserCountry());
         userCountryComboBox.setConverter(new StringConverter<>() {
             @Override
             public String toString(Country country) {
-                return CountryUtil.getNameByCode(country.code);
+                return country != null ? CountryUtil.getNameByCode(country.code) : "";
             }
 
             @Override
             public Country fromString(String string) {
-                return null;
+                return userCountryComboBox.getItems().stream()
+                        .filter(item -> toString(item).equals(string))
+                        .findAny().orElse(null);
             }
         });
-        userCountryComboBox.setOnAction(e -> {
+        userCountryComboBox.setAutocompleteItems(countries);
+        userCountryComboBox.getSelectionModel().select(preferences.getUserCountry());
+        userCountryComboBox.getEditor().setText(userCountryComboBox.getConverter().toString(preferences.getUserCountry()));
+        userCountryComboBox.setOnChangeConfirmed(e -> {
             Country country = userCountryComboBox.getSelectionModel().getSelectedItem();
             if (country != null) {
                 preferences.setUserCountry(country);
@@ -988,7 +989,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private void deactivateGeneralOptions() {
         //selectBaseCurrencyNetworkComboBox.setOnAction(null);
         userLanguageComboBox.setOnAction(null);
-        userCountryComboBox.setOnAction(null);
+        userCountryComboBox.setOnChangeConfirmed(null);
         editCustomBtcExplorer.setOnAction(null);
         onNavigationAway();
         deviationInputTextField.textProperty().removeListener(deviationListener);
@@ -1000,7 +1001,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     }
 
     private void deactivateDisplayCurrencies() {
-        preferredTradeCurrencyComboBox.setOnHidden(null);
+        preferredTradeCurrencyComboBox.setOnChangeConfirmed(null);
     }
 
     private void deactivateDisplayPreferences() {
