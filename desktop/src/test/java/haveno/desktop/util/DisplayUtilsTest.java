@@ -345,4 +345,51 @@ public class DisplayUtilsTest {
             assertNull(presentation.balancePriceProperty().get());
         }
     }
+
+    @Test
+    public void testMarketPriceFallsBackToHavenoPriceWhenFeedPriceExpires() {
+        Preferences preferences = mock(Preferences.class);
+        PriceFeedService feed = mock(PriceFeedService.class);
+        SimpleIntegerProperty updates = new SimpleIntegerProperty();
+        when(preferences.getTradeCurrenciesAsObservable()).thenReturn(FXCollections.observableArrayList(new TraditionalCurrency("EUR")));
+        when(feed.currencyCodeProperty()).thenReturn(new SimpleStringProperty("EUR"));
+        when(feed.getCurrencyCode()).thenReturn("EUR");
+        when(feed.updateCounterProperty()).thenReturn(updates);
+        when(feed.getMarketPrice("EUR")).thenReturn(new MarketPrice("EUR", 180, System.currentTimeMillis(), true));
+
+        AtomicReference<Runnable> expiry = new AtomicReference<>();
+        try (MockedStatic<UserThread> userThread = mockStatic(UserThread.class);
+             MockedStatic<GlobalSettings> settings = mockStatic(GlobalSettings.class, CALLS_REAL_METHODS)) {
+            settings.when(GlobalSettings::defaultTradeCurrencyProperty).thenReturn(new SimpleObjectProperty<TradeCurrency>());
+            userThread.when(() -> UserThread.execute(any(Runnable.class))).thenAnswer(invocation -> {
+                invocation.<Runnable>getArgument(0).run();
+                return null;
+            });
+            userThread.when(() -> UserThread.runAfter(any(Runnable.class), anyLong(), eq(TimeUnit.MILLISECONDS)))
+                    .thenAnswer(invocation -> {
+                        expiry.set(invocation.getArgument(0));
+                        return mock(Timer.class);
+                    });
+            MarketPricePresentation presentation = new MarketPricePresentation(mock(XmrWalletService.class), feed, preferences);
+            presentation.setup();
+            assertTrue(presentation.getIsExternallyProvidedPrice().get());
+
+            // simulate the feed price aging out without a feed update or a Haveno trade
+            when(feed.getMarketPrice("EUR")).thenReturn(new MarketPrice("EUR", 180, 0, true));
+            expiry.getAndSet(null).run();
+            assertFalse(presentation.getIsPriceAvailable().get());
+            assertNull(expiry.get());
+
+            when(feed.getHavenoMarketPrice("EUR")).thenReturn(new MarketPrice("EUR", 175, 0, false));
+            updates.set(1);
+            assertTrue(presentation.getIsPriceAvailable().get());
+            assertFalse(presentation.getIsExternallyProvidedPrice().get());
+            assertTrue(presentation.getSelectedPriceFeedComboBoxItemProperty().get().toString().contains("175"));
+
+            when(feed.getMarketPrice("EUR")).thenReturn(new MarketPrice("EUR", 181, System.currentTimeMillis(), true));
+            updates.set(2);
+            assertTrue(presentation.getIsExternallyProvidedPrice().get());
+            assertTrue(presentation.getSelectedPriceFeedComboBoxItemProperty().get().toString().contains("181"));
+        }
+    }
 }

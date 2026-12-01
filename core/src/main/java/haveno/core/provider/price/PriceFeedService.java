@@ -30,9 +30,7 @@ import haveno.common.handlers.FaultHandler;
 import haveno.common.util.MathUtils;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.TradeCurrency;
-import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
-import haveno.core.monetary.TraditionalMoney;
 import haveno.core.provider.PriceHttpClient;
 import haveno.core.provider.ProvidersRepository;
 import haveno.core.trade.statistics.TradeStatistics3;
@@ -72,6 +70,7 @@ public class PriceFeedService {
     private static final long PERIOD_SEC = 60;
 
     private final Map<String, MarketPrice> cache = new HashMap<>();
+    private final Map<String, MarketPrice> havenoMarketPrices = new HashMap<>(); // latest trade prices, guarded by cache
     private final Map<String, Date> latestHavenoMarketPriceDateByCurrencyCode = new HashMap<>();
     private volatile PriceProvider priceProvider;
     @Nullable
@@ -347,15 +346,22 @@ public class PriceFeedService {
         }
     }
 
-    private void setHavenoMarketPrice(String counterCurrencyCode, Price price) {
+    // the latest Haveno trade price, kept while the cache holds an external price
+    @Nullable
+    public MarketPrice getHavenoMarketPrice(String currencyCode) {
+        synchronized (cache) {
+            return havenoMarketPrices.get(CurrencyUtil.getCurrencyCodeBase(currencyCode));
+        }
+    }
+
+    private void setHavenoMarketPrice(String counterCurrencyCodeBase, Price price) {
         UserThread.execute(() -> {
-            String counterCurrencyCodeBase = CurrencyUtil.getCurrencyCodeBase(counterCurrencyCode);
             synchronized (cache) {
+                MarketPrice havenoMarketPrice = new MarketPrice(counterCurrencyCodeBase,
+                        MathUtils.scaleDownByPowerOf10(price.getValue(), price.smallestUnitExponent()), 0, false);
+                havenoMarketPrices.put(counterCurrencyCodeBase, havenoMarketPrice);
                 if (!cache.containsKey(counterCurrencyCodeBase) || !cache.get(counterCurrencyCodeBase).isExternallyProvidedPrice()) {
-                    cache.put(counterCurrencyCodeBase, new MarketPrice(counterCurrencyCodeBase,
-                            MathUtils.scaleDownByPowerOf10(price.getValue(), CurrencyUtil.isCryptoCurrency(counterCurrencyCode) ? CryptoMoney.SMALLEST_UNIT_EXPONENT : TraditionalMoney.SMALLEST_UNIT_EXPONENT),
-                            0,
-                            false));
+                    cache.put(counterCurrencyCodeBase, havenoMarketPrice);
                 }
                 updateCounter.set(updateCounter.get() + 1);
             }
@@ -399,7 +405,7 @@ public class PriceFeedService {
 
     public void applyLatestHavenoMarketPrice(List<TradeStatistics3> tradeStatisticsList) {
         Map<String, TradeStatistics3> latestByCurrencyCode = new HashMap<>();
-        tradeStatisticsList.forEach(e -> latestByCurrencyCode.merge(e.getCurrency(), e,
+        tradeStatisticsList.forEach(e -> latestByCurrencyCode.merge(CurrencyUtil.getCurrencyCodeBase(e.getCurrency()), e,
                 (oldValue, newValue) -> newValue.getDate().before(oldValue.getDate()) ? oldValue : newValue));
         latestByCurrencyCode.values().forEach(this::applyHavenoMarketPrice);
     }
@@ -407,7 +413,7 @@ public class PriceFeedService {
     // Applies a single trade statistic without scanning the full list. Ignored if we already applied a
     // more recent trade for that currency.
     public void applyHavenoMarketPrice(TradeStatistics3 tradeStatistics) {
-        String currencyCode = tradeStatistics.getCurrency();
+        String currencyCode = CurrencyUtil.getCurrencyCodeBase(tradeStatistics.getCurrency());
         synchronized (latestHavenoMarketPriceDateByCurrencyCode) {
             Date latestDate = latestHavenoMarketPriceDateByCurrencyCode.get(currencyCode);
             if (latestDate != null && tradeStatistics.getDate().before(latestDate)) {

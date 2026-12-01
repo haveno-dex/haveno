@@ -74,6 +74,7 @@ public class MarketPricePresentation {
     private final StringProperty marketPrice = new SimpleStringProperty(Res.get("shared.na"));
     private final ReadOnlyObjectWrapper<MarketPrice> balancePrice = new ReadOnlyObjectWrapper<>();
     private Timer balancePriceExpiryTimer;
+    private Timer marketPriceExpiryTimer;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -226,11 +227,24 @@ public class MarketPricePresentation {
         isExternallyProvidedPrice.set(externallyProvidedPrice);
         isPriceAvailable.set(priceAvailable);
         marketPriceUpdated.set(marketPriceUpdated.get() + 1);
+
+        // reapply when the next shown feed price expires, even when the feed stops delivering updates
+        if (marketPriceExpiryTimer != null) marketPriceExpiryTimer.stop();
+        marketPriceExpiryTimer = Stream.concat(priceFeedComboBoxItems.stream(), Stream.ofNullable(selectedItem))
+                .filter(PriceFeedComboBoxItem::isExternallyProvidedPrice)
+                .map(item -> MarketPrice.MARKET_PRICE_MAX_AGE_MS - (System.currentTimeMillis() - priceFeedService.getMarketPrice(item.currencyCode).getTimestampMs()))
+                .min(Comparator.naturalOrder())
+                .map(remainingMs -> UserThread.runAfter(this::setMarketPriceInItems, Math.max(1, remainingMs), TimeUnit.MILLISECONDS))
+                .orElse(null);
     }
 
     private void setMarketPriceInItem(PriceFeedComboBoxItem item) {
         String currencyCode = item.currencyCode;
         MarketPrice marketPrice = priceFeedService.getMarketPrice(currencyCode);
+
+        // a feed price past its max age gives way to the latest Haveno trade price
+        if (marketPrice != null && marketPrice.isExternallyProvidedPrice() && !marketPrice.isRecentPriceAvailable())
+            marketPrice = priceFeedService.getHavenoMarketPrice(currencyCode);
         boolean priceAvailable = marketPrice != null && marketPrice.isPriceAvailable() && Double.isFinite(marketPrice.getPrice());
         item.setPriceAvailable(priceAvailable);
         item.setExternallyProvidedPrice(priceAvailable && marketPrice.isExternallyProvidedPrice());
