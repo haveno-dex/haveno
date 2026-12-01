@@ -2556,6 +2556,16 @@ textfield */
     -fx-text-fill: -bs-color-gray-6;
 }
 
+/* selectable hero text keeps the label's size and box: a text field's em skips the popup's 1.077em and it adds a border */
+.confirm-send-amount.selectable-label {
+    -fx-font-size: 2.32em;
+    -fx-border-width: 0;
+}
+
+.confirm-send-fiat.selectable-label {
+    -fx-border-width: 0;
+}
+
 .confirm-send-sheet {
     -fx-background-color: -bs-confirm-sheet-background;
     -fx-background-radius: 10;
