@@ -256,10 +256,6 @@ public class CountryUtil {
             allCountries.add(country);
         }
 
-        allCountries.add(new Country("GE", "Georgia", new Region("AS", getRegionName("AS"))));
-        allCountries.add(new Country("BW", "Botswana", new Region("AF", getRegionName("AF"))));
-        allCountries.add(new Country("IR", "Iran", new Region("AS", getRegionName("AS"))));
-
         final List<Country> allCountriesList = new ArrayList<>(allCountries);
         allCountriesList.sort((locale1, locale2) -> locale1.name.compareTo(locale2.name));
         return allCountriesList;
