@@ -111,8 +111,17 @@ public abstract class TxHeroWindow<T extends TxHeroWindow<T>> extends Overlay<T>
         gridPane.add(content, 0, ++rowIndex, 2, 1);
     }
 
+    // the amount and fiat are selectable like the sheet values
     protected static VBox hero(MaterialDesignIcon glyph, String badgeStyle, String titleText, BigInteger amount, String fiat) {
-        return hero(glyph, badgeStyle, titleText, HavenoUtils.formatXmr(amount, true), fiat);
+        TextField amountField = selectableValue(HavenoUtils.formatXmr(amount, true), "confirm-send-amount", Pos.CENTER);
+        VBox hero = hero(glyph, badgeStyle, titleText, amountField, null);
+        VBox.setMargin(amountField, new Insets(8, 0, 0, 0));
+        if (fiat != null) {
+            TextField fiatField = selectableValue(fiat, "confirm-send-fiat", Pos.CENTER);
+            VBox.setMargin(fiatField, new Insets(3, 0, 0, 0));
+            hero.getChildren().add(fiatField);
+        }
+        return hero;
     }
 
     protected static VBox hero(MaterialDesignIcon glyph, String badgeStyle, String titleText, String amountText, String fiat) {
@@ -201,12 +210,16 @@ public abstract class TxHeroWindow<T extends TxHeroWindow<T>> extends Overlay<T>
 
     // single-line counterpart of selectableLabel; hugs its text so it stays flush right in a detail row
     protected static TextField selectableValue(String text) {
+        return selectableValue(text, "confirm-send-row-value", Pos.CENTER_RIGHT);
+    }
+
+    protected static TextField selectableValue(String text, String styleClass, Pos alignment) {
         TextField field = new TextField(text);
         field.setEditable(false);
         field.setFocusTraversable(false);
-        field.setAlignment(Pos.CENTER_RIGHT);
+        field.setAlignment(alignment);
         field.setMaxWidth(Region.USE_PREF_SIZE); // keep the click target hugging the text when a parent would stretch it
-        field.getStyleClass().addAll("selectable-label", "confirm-send-row-value");
+        field.getStyleClass().addAll("selectable-label", styleClass);
         field.skinProperty().addListener((obs, oldSkin, newSkin) -> {
             Node textNode = field.lookup(".text");
             if (textNode == null) return;
