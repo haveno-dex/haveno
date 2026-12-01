@@ -24,6 +24,7 @@ import haveno.core.locale.Res;
 import haveno.core.locale.TradeCurrency;
 import haveno.core.locale.TraditionalCurrency;
 import haveno.desktop.components.AutoTooltipLabel;
+import haveno.desktop.components.FilterTextField;
 import java.util.ArrayList;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -94,7 +95,7 @@ public class StartupWizardCurrencyStep implements StartupWizard.Step {
         currencyListView.getSelectionModel().select(defaultCurrency);
 
         searchField.setPromptText(Res.get("startupWizard.currency.search"));
-        searchField.getStyleClass().add("login-password-field");
+        searchField.getStyleClass().addAll("login-password-field", "wizard-search-field");
         searchField.setMaxWidth(LIST_WIDTH);
         searchField.textProperty().addListener((observable, oldValue, newValue) -> applyFilter(newValue));
         // let arrow keys move the list selection while typing in the search field
@@ -110,9 +111,12 @@ public class StartupWizardCurrencyStep implements StartupWizard.Step {
         });
 
         Text searchIcon = StartupWizard.createIcon(MaterialDesignIcon.MAGNIFY, "1.1em", "wizard-search-icon");
-        StackPane searchBox = new StackPane(searchField, searchIcon);
+        Region clearButton = FilterTextField.createClearButton(searchField);
+        searchIcon.visibleProperty().bind(clearButton.visibleProperty().not()); // the clear button takes its place
+        StackPane searchBox = new StackPane(searchField, searchIcon, clearButton);
         searchBox.setMaxWidth(LIST_WIDTH);
         StackPane.setAlignment(searchIcon, Pos.CENTER_RIGHT);
+        StackPane.setAlignment(clearButton, Pos.CENTER_RIGHT);
         StackPane.setMargin(searchIcon, new Insets(0, 12, 0, 0));
 
         Label info = new AutoTooltipLabel(Res.get("startupWizard.currency.info"));
