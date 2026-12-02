@@ -1125,7 +1125,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     }
 
     private static boolean samePaymentMethodAndCurrency(Offer offer1, Offer offer2) {
-        return offer1.getPaymentMethodId().equalsIgnoreCase(offer2.getPaymentMethodId()) &&
+        return offer1.isSamePaymentMethod(offer2) &&
                 offer1.getCounterCurrencyCode().equalsIgnoreCase(offer2.getCounterCurrencyCode()) &&
                 offer1.getBaseCurrencyCode().equalsIgnoreCase(offer2.getBaseCurrencyCode());
     }
@@ -1973,6 +1973,14 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 errorMessage = "Extra info is too long for offer " + request.offerId + ". Max length is " + Restrictions.getMaxExtraInfoLength() + " but got " + offer.getOfferPayload().getExtraInfo().length();
                 log.warn(errorMessage);
                 sendAckMessage(request.getClass(), peer, request.getPubKeyRing(), request.getOfferId(), request.getUid(), false, errorMessage);
+                return;
+            }
+
+            // offers of the custom payment method must carry a valid name and respect its trade limit
+            if (offer.isCustomPaymentMethod() && (offer.getCustomPaymentMethodName().isEmpty() ||
+                    offer.getAmount().compareTo(offer.getPaymentMethod().getMaxTradeLimit(offer.getCounterCurrencyCode())) > 0)) {
+                errorMessage = "Custom payment method offer must have a valid name and an amount within its trade limit for offer " + request.offerId;
+                log.warn(errorMessage);
                 return;
             }
 

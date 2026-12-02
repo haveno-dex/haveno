@@ -102,7 +102,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
             if (colTriggerPrice != null)
                 colTriggerPrice.addRow(toBlankOrNonZeroValue.apply(o.getTriggerPrice()));
 
-            colPaymentMethod.addRow(o.getPaymentMethodShortName());
+            colPaymentMethod.addRow(toPaymentMethod.apply(o));
             colCreateDate.addRow(o.getDate());
             colOfferId.addRow(o.getId());
         });
@@ -164,7 +164,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
             if (colTriggerPrice != null)
                 colTriggerPrice.addRow(toBlankOrNonZeroValue.apply(o.getTriggerPrice()));
 
-            colPaymentMethod.addRow(o.getPaymentMethodShortName());
+            colPaymentMethod.addRow(toPaymentMethod.apply(o));
             colCreateDate.addRow(o.getDate());
             colOfferId.addRow(o.getId());
         });

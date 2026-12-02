@@ -579,9 +579,9 @@ public class OfferBookService {
     private static boolean isDuplicateClone(OfferPayload offerPayload, OfferPayload otherPayload) {
         return !offerPayload.getId().equals(otherPayload.getId()) &&
                 new HashSet<>(offerPayload.getReserveTxKeyImages()).equals(new HashSet<>(otherPayload.getReserveTxKeyImages())) &&
-                offerPayload.getPaymentMethodId().equals(otherPayload.getPaymentMethodId()) &&
                 offerPayload.getBaseCurrencyCode().equals(otherPayload.getBaseCurrencyCode()) &&
-                offerPayload.getCounterCurrencyCode().equals(otherPayload.getCounterCurrencyCode());
+                offerPayload.getCounterCurrencyCode().equals(otherPayload.getCounterCurrencyCode()) &&
+                new Offer(offerPayload).isSamePaymentMethod(new Offer(otherPayload));
     }
 
     // a conflicting offer is superseded by a more recent offer from the same maker, with id as tiebreaker for determinism

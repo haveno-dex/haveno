@@ -572,8 +572,7 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
     }
 
     private void maybeShowAccountWarning(PaymentAccount paymentAccount, boolean isBuyer) {
-        String msgKey = paymentAccount.getPreTradeMessage(isBuyer);
-        OfferViewUtil.showPaymentAccountWarning(msgKey, paymentAccountWarningDisplayed);
+        OfferViewUtil.showPaymentAccountWarning(paymentAccount, isBuyer, paymentAccountWarningDisplayed);
     }
 
     protected void onPaymentAccountsComboBoxSelected() {

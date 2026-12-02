@@ -35,6 +35,7 @@ import haveno.core.offer.OfferDirection;
 import haveno.core.offer.OfferFilterService;
 import haveno.core.offer.OfferRestrictions;
 import haveno.core.offer.OpenOffer;
+import haveno.core.payment.CustomPaymentMethodUtil;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.trade.HavenoUtils;
@@ -888,12 +889,23 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
     }
 
     private void openPopupForMissingAccountSetup(Offer offer) {
+        // no account can match an offer of the custom payment method without a valid name
+        if (offer.isCustomPaymentMethod() && offer.getCustomPaymentMethodName().isEmpty()) {
+            new Popup().warning(Res.get("payment.custom.offerWithoutValidName")).show();
+            return;
+        }
+
         String headline = Res.get("offerbook.warning.noMatchingAccount.headline");
+        String message = offer.isCustomPaymentMethod()
+                ? CustomPaymentMethodUtil.findSupportedPaymentMethod(offer.getCustomPaymentMethodName())
+                        .map(method -> Res.get("payment.custom.noMatchingAccount.nowSupported", method.getDisplayString()))
+                        .orElseGet(() -> Res.get("payment.custom.noMatchingAccount"))
+                : Res.get("offerbook.warning.noMatchingAccount.msg");
 
         var accountViewClass = offer.isTraditionalOffer() ? TraditionalAccountsView.class : CryptoAccountsView.class;
 
         new Popup().headLine(headline)
-                .instruction(Res.get("offerbook.warning.noMatchingAccount.msg"))
+                .instruction(message)
                 .actionButtonTextWithGoTo("mainView.menu.account")
                 .onAction(() -> {
                     navigation.setReturnPath(navigation.getCurrentPath());

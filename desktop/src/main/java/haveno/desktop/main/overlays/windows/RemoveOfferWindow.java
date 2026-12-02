@@ -80,7 +80,7 @@ public class RemoveOfferWindow extends ConfirmationWindow<RemoveOfferWindow> {
         VBox header = hero(MaterialDesignIcon.DELETE, "confirm-send-icon", headLine,
                 HeroWindowComponents.amount(HavenoUtils.formatXmr(offer.getAmount()), "XMR", "review-hero-amount", true),
                 Res.get("popup.removeOffer.subtitle", StringUtils.capitalize(Res.get(offer.getDirection() == OfferDirection.BUY ? "shared.buy" : "shared.sell")),
-                        price, Res.get(offer.getPaymentMethod().getId())));
+                        price, offer.getPaymentMethodDisplayString()));
         header.getStyleClass().add("hero-accent-red");
         funds = new VBox(fundsContent());
         addReview(header, sheet(detailRow(Res.get("shared.offerId"), selectableValue(offer.getShortId())), funds,
