@@ -78,6 +78,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -313,7 +314,11 @@ public class OfferTest {
         setWalletField(XmrWalletService.class, service, "xmrAddressEntryList", entries);
         when(entries.getAddressEntriesAsListImmutable()).thenReturn(ImmutableList.of(new XmrAddressEntry(1, "assigned", XmrAddressEntry.Context.TRADE_PAYOUT, "offer", null)));
         when(wallet.createSubaddress(0)).thenReturn(new MoneroSubaddress().setIndex(1).setAddress("assigned"), new MoneroSubaddress().setIndex(2).setAddress("new"));
-        assertEquals("new", service.getNewAddressEntry().getAddressString());
+        XmrAddressEntry entry = service.getNewAddressEntry();
+        assertEquals("new", entry.getAddressString());
+        var order = inOrder(wallet, entries);
+        order.verify(wallet).save();
+        order.verify(entries).addAddressEntry(entry);
     }
 
     private static void setWalletField(Class<?> type, Object target, String name, Object value) throws Exception {

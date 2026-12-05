@@ -19,6 +19,8 @@ package haveno.core.xmr.wallet;
 
 import static com.google.common.base.Preconditions.checkState;
 import com.google.common.util.concurrent.Service.State;
+import com.google.common.util.concurrent.UncheckedTimeoutException;
+import com.google.common.util.concurrent.Uninterruptibles;
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
 
@@ -143,6 +145,7 @@ public class XmrWalletService extends XmrWalletBase {
     private static final long SHUTDOWN_TIMEOUT_MS = 60000;
     private static final long FORCE_CLOSE_TIMEOUT_MS = 15000; // bounded wait since native close can block draining a stalled network request
     private static final long PENDING_CLOSE_TIMEOUT_MS = 240000; // max wait to reopen, covering wallet2's 3.5 minute rpc timeout
+    private static final long CREATE_TRADE_TX_TIMEOUT_MS = TradeProtocol.TRADE_STEP_TIMEOUT_SECONDS * 1000 / 2; // leaves time to retry within a protocol step
     private static final long NUM_BLOCKS_BEHIND_TOLERANCE = 5;
     private static final long POLL_TXS_TOLERANCE_MS = 1000 * 60 * 3; // request connection switch if txs not updated within 3 minutes
     private static final boolean TEST_STARTUP_SYNC_ERROR = false;
@@ -1183,6 +1186,7 @@ public class XmrWalletService extends XmrWalletBase {
     private MoneroTxWallet createTradeTx(BigInteger feeAmount, String feeAddress, BigInteger sendAmount, String sendAddress, boolean reserveExactAmount, Integer preferredSubaddressIndex) {
         synchronized (walletLock) {
             MoneroWallet wallet = getWallet();
+            if (wallet == null) throw new WalletUnavailableException("Main wallet is not available");
 
             // create a list of subaddresses to attempt spending from in preferred order
             List<Integer> subaddressIndices = new ArrayList<Integer>();
@@ -1194,6 +1198,24 @@ public class XmrWalletService extends XmrWalletBase {
                 Collections.reverse(subaddressIndicesWithExactInput);
                 subaddressIndices.addAll(subaddressIndicesWithExactInput);
             }
+
+            MoneroTxConfig txConfig = new MoneroTxConfig()
+                    .setAccountIndex(0)
+                    .addDestination(sendAddress, sendAmount)
+                    .setSubtractFeeFrom(0) // pay mining fee from send amount
+                    .setRelay(false)
+                    .setPriority(XmrWalletService.PROTOCOL_FEE_PRIORITY);
+            if (!BigInteger.valueOf(0).equals(feeAmount)) txConfig.addDestination(feeAddress, feeAmount);
+
+            MoneroTxWallet tradeTx = createTradeTxWithTimeout(wallet, txConfig, subaddressIndices, preferredSubaddressIndex, reserveExactAmount);
+            freezeOutputs(HavenoUtils.getInputKeyImages(tradeTx));
+            return tradeTx;
+        }
+    }
+
+    private MoneroTxWallet createTradeTxWithTimeout(MoneroWallet wallet, MoneroTxConfig txConfig, List<Integer> subaddressIndices, Integer preferredSubaddressIndex, boolean reserveExactAmount) {
+        FutureTask<MoneroTxWallet> task = new FutureTask<>(() -> {
+            wallet.save(); // save scan progress before tx creation can stall
             if (preferredSubaddressIndex != null) {
                 if (wallet.getBalance(0, preferredSubaddressIndex).compareTo(BigInteger.ZERO) > 0) {
                     subaddressIndices.add(0, preferredSubaddressIndex); // try preferred subaddress first if funded
@@ -1205,36 +1227,29 @@ public class XmrWalletService extends XmrWalletBase {
             // first try preferred subaddressess
             for (int i = 0; i < subaddressIndices.size(); i++) {
                 try {
-                    return createTradeTxFromSubaddress(feeAmount, feeAddress, sendAmount, sendAddress, subaddressIndices.get(i));
+                    return wallet.createTx(txConfig.setSubaddressIndex(subaddressIndices.get(i)));
                 } catch (Exception e) {
+                    if (this.wallet != wallet) throw e; // wallet was force closed
                     log.info("Cannot create trade tx from preferred subaddress index " + subaddressIndices.get(i) + ": " + e.getMessage());
                 }
             }
 
             // try any subaddress
             if (!subaddressIndices.isEmpty()) log.info("Could not create trade tx from preferred subaddresses, trying any subaddress");
-            return createTradeTxFromSubaddress(feeAmount, feeAddress, sendAmount, sendAddress, null);
-        }
-    }
-
-    private MoneroTxWallet createTradeTxFromSubaddress(BigInteger feeAmount, String feeAddress, BigInteger sendAmount, String sendAddress, Integer subaddressIndex) {
-        synchronized (walletLock) {
-
-            // create tx
-            MoneroTxConfig txConfig = new MoneroTxConfig()
-                    .setAccountIndex(0)
-                    .setSubaddressIndices(subaddressIndex)
-                    .addDestination(sendAddress, sendAmount)
-                    .setSubtractFeeFrom(0) // pay mining fee from send amount
-                    .setPriority(XmrWalletService.PROTOCOL_FEE_PRIORITY);
-            if (!BigInteger.valueOf(0).equals(feeAmount)) txConfig.addDestination(feeAddress, feeAmount);
-            MoneroTxWallet tradeTx = createTx(txConfig);
-
-            // freeze inputs
-            List<String> keyImages = new ArrayList<String>();
-            for (MoneroOutput input : tradeTx.getInputs()) keyImages.add(input.getKeyImage().getHex());
-            freezeOutputs(keyImages);
-            return tradeTx;
+            return wallet.createTx(txConfig.setSubaddressIndex(null));
+        });
+        Thread thread = new Thread(task, "create-tx");
+        thread.setDaemon(true);
+        thread.start();
+        try {
+            return Uninterruptibles.getUninterruptibly(task, CREATE_TRADE_TX_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            forceCloseMainWallet();
+            throw new UncheckedTimeoutException("Timed out creating tx after " + CREATE_TRADE_TX_TIMEOUT_MS + " ms", e);
+        } catch (ExecutionException e) {
+            if (e.getCause() instanceof RuntimeException) throw (RuntimeException) e.getCause();
+            if (e.getCause() instanceof Error) throw (Error) e.getCause();
+            throw new MoneroError(e.getCause());
         }
     }
 
@@ -1471,6 +1486,7 @@ public class XmrWalletService extends XmrWalletBase {
                     do {
                         subaddress = sourceWallet.createSubaddress(0);
                     } while (xmrAddressEntryList.getAddressEntriesAsListImmutable().stream().map(XmrAddressEntry::getAddressString).anyMatch(subaddress.getAddress()::equals)); // a force closed wallet forgets unsaved subaddresses
+                    saveWallet(); // persist the new subaddress before publishing its index
                 } catch (Exception e) {
                     if (wallet != sourceWallet) throw new WalletUnavailableException("Main wallet changed while creating an address", e);
                     throw e;
@@ -2678,7 +2694,7 @@ public class XmrWalletService extends XmrWalletBase {
     public void handleMainWalletError(Exception e, MoneroRpcConnection sourceConnection, int numAttempts) {
         if (HavenoUtils.isUnresponsive(e)) forceCloseMainWallet(); // wallet can be stuck a while
         // bounded transaction retries can exhaust their attempts before the normal switch cooldown expires
-        if (numAttempts % TradeProtocol.REQUEST_CONNECTION_SWITCH_EVERY_NUM_ATTEMPTS == 0) requestConnectionSwitchSynchronous(sourceConnection, true);
+        if (e instanceof UncheckedTimeoutException || numAttempts % TradeProtocol.REQUEST_CONNECTION_SWITCH_EVERY_NUM_ATTEMPTS == 0) requestConnectionSwitchSynchronous(sourceConnection, true);
 
         // transaction retries hold walletLock, so apply even a concurrent switch whose listener is waiting on that lock
         if (!isShutDownStarted && accountService.isAccountOpen()) {
