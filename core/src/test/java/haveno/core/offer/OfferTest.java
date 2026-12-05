@@ -17,6 +17,7 @@
 
 package haveno.core.offer;
 
+import com.google.common.collect.ImmutableList;
 import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.crypto.KeyRing;
@@ -41,6 +42,7 @@ import haveno.core.trade.TradeManager;
 import haveno.core.user.User;
 import haveno.core.xmr.exceptions.WalletUnavailableException;
 import haveno.core.xmr.model.XmrAddressEntry;
+import haveno.core.xmr.model.XmrAddressEntryList;
 import haveno.core.xmr.wallet.XmrWalletBase;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.network.p2p.NodeAddress;
@@ -50,6 +52,7 @@ import haveno.network.p2p.DecryptedDirectMessageListener;
 import haveno.network.p2p.DecryptedMessageWithPubKey;
 import haveno.network.p2p.network.NetworkNode;
 import monero.wallet.MoneroWallet;
+import monero.wallet.model.MoneroSubaddress;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
@@ -297,6 +300,20 @@ public class OfferTest {
         doThrow(reset).when(wallet).createSubaddress(0);
         setWalletField(XmrWalletBase.class, service, "wallet", wallet);
         assertSame(reset, assertThrows(IllegalStateException.class, service::getNewAddressEntry));
+    }
+
+    @Test
+    public void addressCreationSkipsAssignedSubaddress() throws Exception {
+        XmrWalletService service = mock(XmrWalletService.class, CALLS_REAL_METHODS);
+        MoneroWallet wallet = mock(MoneroWallet.class);
+        XmrAddressEntryList entries = mock(XmrAddressEntryList.class);
+        setWalletField(XmrWalletBase.class, service, "walletLock", new Object());
+        setWalletField(XmrWalletBase.class, service, "wallet", wallet);
+        setWalletField(XmrWalletService.class, service, "addressEntryLock", new Object());
+        setWalletField(XmrWalletService.class, service, "xmrAddressEntryList", entries);
+        when(entries.getAddressEntriesAsListImmutable()).thenReturn(ImmutableList.of(new XmrAddressEntry(1, "assigned", XmrAddressEntry.Context.TRADE_PAYOUT, "offer", null)));
+        when(wallet.createSubaddress(0)).thenReturn(new MoneroSubaddress().setIndex(1).setAddress("assigned"), new MoneroSubaddress().setIndex(2).setAddress("new"));
+        assertEquals("new", service.getNewAddressEntry().getAddressString());
     }
 
     private static void setWalletField(Class<?> type, Object target, String name, Object value) throws Exception {
