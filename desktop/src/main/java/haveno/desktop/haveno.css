@@ -1173,10 +1173,10 @@ tree-table-view:focused {
 /* Main navigation */
 .top-navigation {
     -fx-background-color: -bs-rd-nav-background;
-    -fx-border-width: 0 0 1 0;
+    -fx-border-width: 1;
     -fx-border-color: -bs-rd-nav-bar-edge;
-    -fx-background-radius: 0;
-    -fx-border-radius: 0;
+    -fx-background-radius: 15;
+    -fx-border-radius: 15;
     -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, 0.12), 8, 0, 0, 2);
 }
 
@@ -1197,7 +1197,7 @@ tree-table-view:focused {
     -fx-border-color: -bs-rd-nav-primary-border;
     -fx-background-radius: 999;
     -fx-border-radius: 999;
-    -fx-padding: 7 0 7 20;
+    -fx-padding: 7 0 7 14;
 }
 
 .nav-secondary {
@@ -1385,7 +1385,7 @@ tree-table-view:focused {
 
 .nav-balance-box-clickable:hover {
     -fx-background-color: -bs-rd-nav-button-hover;
-    -fx-background-insets: 10 -8 10 -8;
+    -fx-background-insets: 6 -8 6 -8;
     -fx-background-radius: 12;
 }
 
@@ -1399,7 +1399,7 @@ tree-table-view:focused {
     -fx-background-color: -bs-rd-nav-background;
     -fx-background-radius: 999;
     -fx-border-radius: 999;
-    -fx-padding: 0 20 0 20;
+    -fx-padding: 0 14 0 20;
 }
 
 .nav-price-balance .separator:vertical .line {
