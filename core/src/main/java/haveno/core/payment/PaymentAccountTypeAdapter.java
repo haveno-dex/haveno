@@ -38,6 +38,7 @@ import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Predicate;
@@ -155,7 +156,7 @@ class PaymentAccountTypeAdapter extends TypeAdapter<PaymentAccount> {
                     String fieldName = field.getName();
                     out.name(fieldName);
                     if (fieldName.equals("country")) out.value("your two letter country code");
-                    else out.value("your " + fieldName.toLowerCase());
+                    else out.value("your " + fieldName.toLowerCase(Locale.ROOT));
                 }
             } catch (Exception ex) {
                 String errMsg = format("cannot create a new %s json form",
@@ -401,7 +402,7 @@ class PaymentAccountTypeAdapter extends TypeAdapter<PaymentAccount> {
 
         String fieldValue = nextStringOrNull(in);
         if (fieldValue != null && !fieldValue.isEmpty()) {
-            Optional<TradeCurrency> tradeCurrency = getTradeCurrency(fieldValue.toUpperCase());
+            Optional<TradeCurrency> tradeCurrency = getTradeCurrency(fieldValue.toUpperCase(Locale.ROOT));
             if (tradeCurrency.isPresent()) {
                 account.setSelectedTradeCurrency(tradeCurrency.get());
             } else {

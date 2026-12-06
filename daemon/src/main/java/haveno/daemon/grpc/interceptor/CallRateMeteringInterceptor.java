@@ -26,6 +26,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -85,13 +86,13 @@ public final class CallRateMeteringInterceptor implements ServerInterceptor {
             throws StatusRuntimeException {
         String msg = getDefaultRateExceededError(methodName, rateMeter);
         log.warn(msg + ".");
-        serverCall.close(PERMISSION_DENIED.withDescription(msg.toLowerCase()), new Metadata());
+        serverCall.close(PERMISSION_DENIED.withDescription(msg.toLowerCase(Locale.ROOT)), new Metadata());
     }
 
     private String getDefaultRateExceededError(String methodName,
                                                GrpcCallRateMeter rateMeter) {
         // The derived method name may not be an exact match to CLI's method name.
-        String timeUnitName = StringUtils.chop(rateMeter.getTimeUnit().name().toLowerCase());
+        String timeUnitName = StringUtils.chop(rateMeter.getTimeUnit().name().toLowerCase(Locale.ROOT));
         // Just print 'getversion', not the grpc method descriptor's
         // full-method-name: 'io.haveno.protobuffer.getversion/getversion'.
         String loggedMethodName = methodName.split("/")[1];

@@ -499,10 +499,10 @@ public class Utilities {
 
         switch (new Random().nextInt(3)) {
             case 0:
-                result = result.toUpperCase();
+                result = result.toUpperCase(Locale.ROOT);
                 break;
             case 1:
-                result = result.toLowerCase();
+                result = result.toLowerCase(Locale.ROOT);
                 break;
             case 2:
             default:

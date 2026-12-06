@@ -79,6 +79,7 @@ import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.stage.Stage;
 import javafx.util.Callback;
+import org.apache.commons.lang3.StringUtils;
 import org.jetbrains.annotations.NotNull;
 
 @FxmlView
@@ -398,34 +399,34 @@ public class OpenOffersView extends ActivatableViewAndModel<VBox, OpenOffersView
                 return true;
 
             Offer offer = item.getOpenOffer().getOffer();
-            if (offer.getId().toLowerCase().contains(filterString.toLowerCase())) {
+            if (StringUtils.containsIgnoreCase(offer.getId(), filterString)) {
                 return true;
             }
-            if (model.getDate(item).toLowerCase().contains(filterString.toLowerCase())) {
+            if (StringUtils.containsIgnoreCase(model.getDate(item), filterString)) {
                 return true;
             }
-            if (model.getMarketLabel(item).toLowerCase().contains(filterString.toLowerCase())) {
+            if (StringUtils.containsIgnoreCase(model.getMarketLabel(item), filterString)) {
                 return true;
             }
-            if (model.getPrice(item).toLowerCase().contains(filterString.toLowerCase())) {
+            if (StringUtils.containsIgnoreCase(model.getPrice(item), filterString)) {
                 return true;
             }
-            if (model.getPriceDeviation(item).toLowerCase().contains(filterString.toLowerCase())) {
+            if (StringUtils.containsIgnoreCase(model.getPriceDeviation(item), filterString)) {
                 return true;
             }
-            if (model.getPaymentMethod(item).toLowerCase().contains(filterString.toLowerCase())) {
+            if (StringUtils.containsIgnoreCase(model.getPaymentMethod(item), filterString)) {
                 return true;
             }
-            if (model.getVolume(item).toLowerCase().contains(filterString.toLowerCase())) {
+            if (StringUtils.containsIgnoreCase(model.getVolume(item), filterString)) {
                 return true;
             }
-            if (model.getAmount(item).toLowerCase().contains(filterString.toLowerCase())) {
+            if (StringUtils.containsIgnoreCase(model.getAmount(item), filterString)) {
                 return true;
             }
-            if (model.getDirectionLabel(item).toLowerCase().contains(filterString.toLowerCase())) {
+            if (StringUtils.containsIgnoreCase(model.getDirectionLabel(item), filterString)) {
                 return true;
             }
-            if (item.getOffer().getCombinedExtraInfo() != null && item.getOffer().getCombinedExtraInfo().toLowerCase().contains(filterString.toLowerCase())) {
+            if (item.getOffer().getCombinedExtraInfo() != null && StringUtils.containsIgnoreCase(item.getOffer().getCombinedExtraInfo(), filterString)) {
                 return true;
             }
             return false;

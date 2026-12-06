@@ -75,6 +75,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -960,9 +961,9 @@ public abstract class PaymentAccount implements PersistablePayload {
     private static final Predicate<String> isCommaDelimitedCurrencyList = (s) -> s != null && s.contains(",");
     public static final Function<String, List<String>> commaDelimitedCodesToList = (s) -> {
         if (isCommaDelimitedCurrencyList.test(s))
-            return stream(s.split(",")).map(a -> a.trim().toUpperCase()).collect(toList());
+            return stream(s.split(",")).map(a -> a.trim().toUpperCase(Locale.ROOT)).collect(toList());
         else if (s != null && !s.isEmpty())
-            return singletonList(s.trim().toUpperCase());
+            return singletonList(s.trim().toUpperCase(Locale.ROOT));
         else
             return new ArrayList<>();
     };

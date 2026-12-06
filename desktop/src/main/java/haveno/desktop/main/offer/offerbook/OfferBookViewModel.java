@@ -73,6 +73,7 @@ import javafx.collections.transformation.FilteredList;
 import javafx.collections.transformation.SortedList;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 
 import java.math.BigInteger;
 import java.text.DecimalFormat;
@@ -617,27 +618,27 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
 
             // filter node address
             Predicate<OfferBookListItem> nextPredicate = offerBookListItem ->
-                    offerBookListItem.getOffer().getOfferPayload().getOwnerNodeAddress().getFullAddress().toLowerCase().contains(filterText.toLowerCase());
+                    StringUtils.containsIgnoreCase(offerBookListItem.getOffer().getOfferPayload().getOwnerNodeAddress().getFullAddress(), filterText);
 
             // filter offer id
             nextPredicate = nextPredicate.or(offerBookListItem ->
-                    offerBookListItem.getOffer().getId().toLowerCase().contains(filterText.toLowerCase()));
+                    StringUtils.containsIgnoreCase(offerBookListItem.getOffer().getId(), filterText));
 
             // filter full payment method
             nextPredicate = nextPredicate.or(offerBookListItem ->
-                    Res.get(offerBookListItem.getOffer().getPaymentMethod().getId()).toLowerCase().contains(filterText.toLowerCase()));
+                    StringUtils.containsIgnoreCase(Res.get(offerBookListItem.getOffer().getPaymentMethod().getId()), filterText));
 
             // filter short payment method
             nextPredicate = nextPredicate.or(offerBookListItem -> {
-                return OfferViewUtil.getPaymentMethod(offerBookListItem.getOffer()).toLowerCase().contains(filterText.toLowerCase());
+                return StringUtils.containsIgnoreCase(OfferViewUtil.getPaymentMethod(offerBookListItem.getOffer()), filterText);
             });
 
             // filter currencies
             nextPredicate = nextPredicate.or(offerBookListItem -> {
-                return offerBookListItem.getOffer().getCounterCurrencyCode().toLowerCase().contains(filterText.toLowerCase()) ||
-                        offerBookListItem.getOffer().getBaseCurrencyCode().toLowerCase().contains(filterText.toLowerCase()) ||
-                        CurrencyUtil.getNameAndCode(offerBookListItem.getOffer().getCounterCurrencyCode()).toLowerCase().contains(filterText.toLowerCase()) ||
-                        CurrencyUtil.getNameAndCode(offerBookListItem.getOffer().getBaseCurrencyCode()).toLowerCase().contains(filterText.toLowerCase());
+                return StringUtils.containsIgnoreCase(offerBookListItem.getOffer().getCounterCurrencyCode(), filterText) ||
+                        StringUtils.containsIgnoreCase(offerBookListItem.getOffer().getBaseCurrencyCode(), filterText) ||
+                        StringUtils.containsIgnoreCase(CurrencyUtil.getNameAndCode(offerBookListItem.getOffer().getCounterCurrencyCode()), filterText) ||
+                        StringUtils.containsIgnoreCase(CurrencyUtil.getNameAndCode(offerBookListItem.getOffer().getBaseCurrencyCode()), filterText);
             });
 
             // filter price and amounts
@@ -645,7 +646,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
                 Offer offer = offerBookListItem.getOffer();
                 return (offer.getPrice() != null && formatPrice(offer, false).contains(filterText)) ||
                         formatAmount(offer, false).contains(filterText) ||
-                        formatVolume(offer, false).toLowerCase().contains(filterText.toLowerCase());
+                        StringUtils.containsIgnoreCase(formatVolume(offer, false), filterText);
             });
 
             // filter deposit and price percentage, a typed number only from the start of a number so 0% matches neither 10% nor 1.00%
@@ -658,7 +659,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
             // filter extra info
             nextPredicate = nextPredicate.or(offerBookListItem -> {
                 return offerBookListItem.getOffer().getCombinedExtraInfo() != null &&
-                        offerBookListItem.getOffer().getCombinedExtraInfo().toLowerCase().contains(filterText.toLowerCase());
+                        StringUtils.containsIgnoreCase(offerBookListItem.getOffer().getCombinedExtraInfo(), filterText);
             });
 
             filteredItems.setPredicate(predicate.and(nextPredicate));
