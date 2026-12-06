@@ -23,6 +23,7 @@ import com.google.inject.Singleton;
 import haveno.common.app.Version;
 import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitnessService;
+import haveno.core.federation.FederationManager;
 import haveno.core.filter.FilterManager;
 import haveno.core.payment.PaymentAccount;
 import haveno.core.payment.PaymentAccountUtil;
@@ -46,6 +47,7 @@ public class OfferFilterService {
     private final Preferences preferences;
     private final FilterManager filterManager;
     private final AccountAgeWitnessService accountAgeWitnessService;
+    private final FederationManager federationManager;
     private static final int MAX_CACHED_OFFERS = 10000; // bounded, since each edit of an offer adds an entry
     private final Map<String, Boolean> insufficientCounterpartyTradeLimitCache = CacheBuilder.newBuilder().maximumSize(MAX_CACHED_OFFERS).<String, Boolean>build().asMap();
     private final Map<String, Boolean> myInsufficientTradeLimitCache = CacheBuilder.newBuilder().maximumSize(MAX_CACHED_OFFERS).<String, Boolean>build().asMap();
@@ -56,12 +58,14 @@ public class OfferFilterService {
                        P2PService p2PService,
                        Preferences preferences,
                        FilterManager filterManager,
-                       AccountAgeWitnessService accountAgeWitnessService) {
+                       AccountAgeWitnessService accountAgeWitnessService,
+                       FederationManager federationManager) {
         this.user = user;
         this.p2PService = p2PService;
         this.preferences = preferences;
         this.filterManager = filterManager;
         this.accountAgeWitnessService = accountAgeWitnessService;
+        this.federationManager = federationManager;
     }
 
     public enum Result {
@@ -77,6 +81,8 @@ public class OfferFilterService {
         REQUIRE_UPDATE_TO_NEW_VERSION,
         IS_INSUFFICIENT_COUNTERPARTY_TRADE_LIMIT,
         IS_MY_INSUFFICIENT_TRADE_LIMIT,
+        NETWORK_NOT_SUPPORTED,
+        NETWORK_DISABLED,
         ARBITRATOR_NOT_VALIDATED,
         SIGNATURE_NOT_VALIDATED,
         RESERVE_FUNDS_SPENT,
@@ -125,6 +131,10 @@ public class OfferFilterService {
         if (isMyInsufficientTradeLimit(offer)) {
             return Result.IS_MY_INSUFFICIENT_TRADE_LIMIT;
         }
+        Result networkResult = canTakeOfferFromNetwork(offer);
+        if (networkResult != Result.VALID) {
+            return networkResult;
+        }
         if (!hasValidArbitrator(offer)) {
             return Result.ARBITRATOR_NOT_VALIDATED;
         }
@@ -153,6 +163,21 @@ public class OfferFilterService {
     public boolean isSignedTakerRequirementMet(Offer offer) {
         return !offer.requiresSignedTaker() ||
                 !PaymentAccountUtil.getPossiblePaymentAccounts(offer, user.getPaymentAccounts(), accountAgeWitnessService).isEmpty();
+    }
+
+    /**
+     * Checks offer provenance independently of the other take-offer checks, so callers can show a
+     * precise reason when an offer belongs to an unknown or locally disabled federation network.
+     */
+    public Result canTakeOfferFromNetwork(Offer offer) {
+        FederationManager.OfferOrigin origin = federationManager.resolveOrigin(offer);
+        if (origin.getStatus() == FederationManager.OfferOrigin.Status.UNKNOWN) {
+            return Result.NETWORK_NOT_SUPPORTED;
+        }
+        if (origin.getStatus() == FederationManager.OfferOrigin.Status.DISABLED) {
+            return Result.NETWORK_DISABLED;
+        }
+        return Result.VALID;
     }
 
     public boolean hasSameProtocolVersion(Offer offer) {

@@ -20,6 +20,7 @@ package haveno.core.network.p2p.seed;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.common.config.Config;
+import haveno.core.federation.FederationManager;
 import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.seed.SeedNodeRepository;
 import java.io.BufferedReader;
@@ -44,25 +45,32 @@ public class DefaultSeedNodeRepository implements SeedNodeRepository {
     private static final String ENDING = ".seednodes";
     private final Collection<NodeAddress> cache = new HashSet<>();
     private final Config config;
+    private final FederationManager federationManager;
 
     @Inject
-    public DefaultSeedNodeRepository(Config config) {
+    public DefaultSeedNodeRepository(Config config, FederationManager federationManager) {
         this.config = config;
+        this.federationManager = federationManager;
     }
 
     private void reload() {
         try {
-            // see if there are any seed nodes configured manually
-            if (!config.seedNodes.isEmpty()) {
-                cache.clear();
-                config.seedNodes.forEach(s -> cache.add(new NodeAddress(s)));
-
-                return;
-            }
-
             cache.clear();
-            List<NodeAddress> result = getSeedNodeAddressesFromPropertyFile(config.baseCurrencyNetwork.name().toLowerCase());
-            cache.addAll(result);
+
+            if (!federationManager.isFederationEnabled()) {
+                // Legacy mode keeps the previous override semantics exactly: explicit seeds replace
+                // the bundled list and are not subject to bannedSeedNodes.
+                if (!config.seedNodes.isEmpty()) {
+                    config.seedNodes.forEach(s -> cache.add(new NodeAddress(s)));
+                    return;
+                }
+                cache.addAll(getSeedNodeAddressesFromPropertyFile(config.baseCurrencyNetwork.name().toLowerCase()));
+            } else {
+                // In federation mode explicit seeds are always included, and enabled manifest
+                // seeds are added so one client can bootstrap every configured network.
+                config.seedNodes.stream().filter(e -> !e.isEmpty()).forEach(s -> cache.add(new NodeAddress(s)));
+                federationManager.getSeedNodes().forEach(s -> cache.add(new NodeAddress(s)));
+            }
 
             // filter
             cache.removeAll(

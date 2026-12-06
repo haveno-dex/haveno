@@ -19,6 +19,8 @@ package haveno.core.api.model;
 
 import haveno.common.Payload;
 import haveno.core.api.model.builder.OfferInfoBuilder;
+import haveno.core.federation.FederationManager;
+import haveno.core.federation.FederationManifest;
 import haveno.core.locale.CountryUtil;
 import haveno.core.monetary.Price;
 import haveno.core.offer.Offer;
@@ -86,6 +88,10 @@ public class OfferInfo implements Payload {
     private final String acceptedCountriesString;
     private final String city;
     private final String customPaymentMethodName;
+    @Nullable
+    private final String networkId;
+    @Nullable
+    private final String networkName;
 
     public OfferInfo(OfferInfoBuilder builder) {
         this.id = builder.getId();
@@ -127,6 +133,8 @@ public class OfferInfo implements Payload {
         this.acceptedCountriesString = builder.getAcceptedCountriesString();
         this.city = builder.getCity();
         this.customPaymentMethodName = builder.getCustomPaymentMethodName();
+        this.networkId = builder.getNetworkId();
+        this.networkName = builder.getNetworkName();
     }
 
     public static OfferInfo toOfferInfo(Offer offer) {
@@ -134,13 +142,21 @@ public class OfferInfo implements Payload {
     }
 
     public static OfferInfo toOfferInfo(Offer offer, boolean isMyOffer) {
-        return getBuilder(offer)
+        return toOfferInfo(offer, isMyOffer, null);
+    }
+
+    public static OfferInfo toOfferInfo(Offer offer, boolean isMyOffer, @Nullable FederationManager federationManager) {
+        return getBuilder(offer, federationManager)
                 .withIsMyOffer(isMyOffer)
                 .withIsActivated(true)
                 .build();
     }
 
     public static OfferInfo toMyOfferInfo(OpenOffer openOffer) {
+        return toMyOfferInfo(openOffer, null);
+    }
+
+    public static OfferInfo toMyOfferInfo(OpenOffer openOffer, @Nullable FederationManager federationManager) {
         // An OpenOffer is always my offer.
         var offer = openOffer.getOffer();
         var currencyCode = offer.getCounterCurrencyCode();
@@ -151,7 +167,7 @@ public class OfferInfo implements Payload {
         var preciseTriggerPrice = optionalTriggerPrice
                 .map(value -> reformatMarketPrice(value.toPlainString(), currencyCode))
                 .orElse("0");
-        return getBuilder(offer)
+        return getBuilder(offer, federationManager)
                 .withTriggerPrice(preciseTriggerPrice)
                 .withState(openOffer.getState().name())
                 .withIsActivated(isActivated)
@@ -162,7 +178,7 @@ public class OfferInfo implements Payload {
                 .build();
     }
 
-    private static OfferInfoBuilder getBuilder(Offer offer) {
+    private static OfferInfoBuilder getBuilder(Offer offer, @Nullable FederationManager federationManager) {
         // OfferInfo protos are passed to API client, and some field
         // values are converted to displayable, unambiguous form.
         var currencyCode = offer.getCounterCurrencyCode();
@@ -208,7 +224,21 @@ public class OfferInfo implements Payload {
                 .withAcceptedCountryCodes(hasAcceptedCountries ? offer.getAcceptedCountryCodes() : null)
                 .withAcceptedCountriesString(hasAcceptedCountries ? CountryUtil.getCountriesString(offer.getAcceptedCountryCodes()) : null)
                 .withCity(city == null || city.isEmpty() ? null : city)
-                .withCustomPaymentMethodName(customPaymentMethodName.isEmpty() ? null : customPaymentMethodName);
+                .withCustomPaymentMethodName(customPaymentMethodName.isEmpty() ? null : customPaymentMethodName)
+                .withNetworkId(getNetworkId(offer, federationManager))
+                .withNetworkName(getNetworkName(offer, federationManager));
+    }
+
+    @Nullable
+    private static String getNetworkId(Offer offer, @Nullable FederationManager federationManager) {
+        return federationManager == null ? null : federationManager.resolveOrigin(offer).getNetwork()
+                .map(FederationManifest::getNetworkId).orElse(null);
+    }
+
+    @Nullable
+    private static String getNetworkName(Offer offer, @Nullable FederationManager federationManager) {
+        return federationManager == null ? null : federationManager.resolveOrigin(offer).getNetwork()
+                .map(FederationManifest::getDisplayName).orElse(null);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -257,6 +287,8 @@ public class OfferInfo implements Payload {
         Optional.ofNullable(acceptedCountriesString).ifPresent(builder::setAcceptedCountriesString);
         Optional.ofNullable(city).ifPresent(builder::setCity);
         Optional.ofNullable(customPaymentMethodName).ifPresent(builder::setCustomPaymentMethodName);
+        Optional.ofNullable(networkId).ifPresent(builder::setNetworkId);
+        Optional.ofNullable(networkName).ifPresent(builder::setNetworkName);
         return builder.build();
     }
 
@@ -302,6 +334,8 @@ public class OfferInfo implements Payload {
                 .withAcceptedCountriesString(proto.getAcceptedCountriesString())
                 .withCity(proto.getCity())
                 .withCustomPaymentMethodName(proto.getCustomPaymentMethodName())
+                .withNetworkId(proto.getNetworkId().isEmpty() ? null : proto.getNetworkId())
+                .withNetworkName(proto.getNetworkName().isEmpty() ? null : proto.getNetworkName())
                 .build();
     }
 }

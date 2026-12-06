@@ -634,6 +634,8 @@ message OfferInfo {
     string city = 37;
     bool require_signed_taker = 38;
     string custom_payment_method_name = 39;
+    string network_id = 40;
+    string network_name = 41;
 }
 
 message AvailabilityResultWithDescription {
