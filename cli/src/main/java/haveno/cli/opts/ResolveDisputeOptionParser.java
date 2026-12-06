@@ -18,6 +18,7 @@
 package haveno.cli.opts;
 
 
+import java.util.Locale;
 import joptsimple.OptionSpec;
 import protobuf.DisputeResult;
 
@@ -90,7 +91,7 @@ public class ResolveDisputeOptionParser extends AbstractMethodOptionParser imple
     }
 
     public DisputeResult.Reason getReason() {
-        var reason = options.valueOf(reasonOpt).toUpperCase();
+        var reason = options.valueOf(reasonOpt).toUpperCase(Locale.ROOT);
         if (stream(DisputeResult.Reason.values()).noneMatch(r -> r.name().equals(reason)))
             throw new IllegalArgumentException(format("'%s' is not a dispute reason", options.valueOf(reasonOpt)));
 

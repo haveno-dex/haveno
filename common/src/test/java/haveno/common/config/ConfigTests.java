@@ -263,6 +263,19 @@ public class ConfigTests {
     }
 
     @Test
+    public void whenDefaultLocaleIsTurkish_thenLowerCaseNetworkIsAccepted() throws IOException {
+        Locale defaultLocale = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            Config config = configWithOpts(opt(APP_DATA_DIR, createTempDirectory("myapp")), opt(BASE_CURRENCY_NETWORK, "xmr_mainnet"));
+            assertEquals(BaseCurrencyNetwork.XMR_MAINNET, config.baseCurrencyNetwork);
+            assertEquals("xmr_mainnet", config.storageDir.getParentFile().getName());
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
+    }
+
+    @Test
     public void whenAppDataDirCannotBeCreatedThenUncheckedIoExceptionIsThrown() {
         // set a userDataDir that is actually a file so appDataDir cannot be created
         Exception exception = assertThrows(UncheckedIOException.class, () -> {

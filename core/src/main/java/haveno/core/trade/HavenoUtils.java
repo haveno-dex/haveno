@@ -431,7 +431,7 @@ public class HavenoUtils {
         if (challenge == null) return null;
 
         // tokenize passphrase
-        String[] words = challenge.toLowerCase().split(" ");
+        String[] words = challenge.toLowerCase(Locale.ROOT).split(" ");
 
         // collect up to first 4 letters of each word, which are unique in bip39
         List<String> prefixes = new ArrayList<String>();

@@ -26,6 +26,7 @@ import haveno.desktop.components.AutoTooltipLabel;
 import haveno.desktop.util.GUIUtil;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -269,7 +270,7 @@ public class StartupWizardWalletStep implements StartupWizard.Step {
     @Nullable
     public String getSeed() {
         if (isSkipped() || !importCard.isSelected()) return null;
-        String seed = seedTextArea.getText() == null ? "" : seedTextArea.getText().trim().toLowerCase().replaceAll("\\s+", " ");
+        String seed = seedTextArea.getText() == null ? "" : seedTextArea.getText().trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
         return seed.isEmpty() ? null : seed;
     }
 

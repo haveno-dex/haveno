@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayDeque;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
@@ -58,7 +59,7 @@ public class GrpcCallRateMeter {
 
     public String getCallsCountProgress(String calledMethodName) {
         synchronized (callTimestamps) {
-            String shortTimeUnitName = StringUtils.chop(timeUnit.name().toLowerCase());
+            String shortTimeUnitName = StringUtils.chop(timeUnit.name().toLowerCase(Locale.ROOT));
             // Just print 'GetVersion has been called N times...',
             // not 'io.haveno.protobuffer.GetVersion/GetVersion has been called N times...'
             String loggedMethodName = calledMethodName.split("/")[1];

@@ -64,6 +64,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -338,7 +339,7 @@ class CoreWalletsService {
             throw new IllegalArgumentException(
                     format("could not get transaction with id %s%ncause: %s",
                             txId,
-                            ex.getMessage().toLowerCase()));
+                            ex.getMessage().toLowerCase(Locale.ROOT)));
         }
     }
 

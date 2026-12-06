@@ -59,6 +59,17 @@ public class CurrencyUtilTest {
     }
 
     @Test
+    public void testLowerCaseCurrencyCodeWithTurkishLocale() {
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            assertTrue(CurrencyUtil.isFiatCurrency("inr"));
+            assertEquals("DAI", CurrencyUtil.getCurrencyCodeBase("dai-erc20"));
+        } finally {
+            Locale.setDefault(new Locale("en", "US"));
+        }
+    }
+
+    @Test
     public void testFindAsset() {
         MockAssetRegistry assetRegistry = new MockAssetRegistry();
 

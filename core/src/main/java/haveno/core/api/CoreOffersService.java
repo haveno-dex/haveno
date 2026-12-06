@@ -72,6 +72,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -231,7 +232,7 @@ public class CoreOffersService {
         }
 
         // create new offer
-        String upperCaseCurrencyCode = currencyCode.toUpperCase();
+        String upperCaseCurrencyCode = currencyCode.toUpperCase(Locale.ROOT);
         String offerId = createOfferService.getRandomOfferId();
         OfferDirection direction = OfferDirection.valueOf(directionAsString.toUpperCase());
         Price price = priceAsString.isEmpty() ? null : Price.valueOf(upperCaseCurrencyCode, priceStringToLong(priceAsString, upperCaseCurrencyCode));
@@ -292,7 +293,7 @@ public class CoreOffersService {
             }
         }
         if (currencyCode.isEmpty()) throw new IllegalArgumentException("Must provide currency code");
-        String upperCaseCurrencyCode = currencyCode.toUpperCase();
+        String upperCaseCurrencyCode = currencyCode.toUpperCase(Locale.ROOT);
 
         // get price (default to source price)
         Price price = useMarketBasedPrice ? null : priceAsString.isEmpty() ? sourceOffer.isUseMarketBasedPrice() ? null : sourceOffer.getPrice() : Price.parse(upperCaseCurrencyCode, priceAsString);
@@ -359,7 +360,7 @@ public class CoreOffersService {
                 }
             }
             if (currencyCode.isEmpty()) throw new IllegalArgumentException("Must provide currency code");
-            String upperCaseCurrencyCode = currencyCode.toUpperCase();
+            String upperCaseCurrencyCode = currencyCode.toUpperCase(Locale.ROOT);
 
             // create edited offer
             Price price = priceAsString.isEmpty() ? null : Price.valueOf(upperCaseCurrencyCode, priceStringToLong(priceAsString, upperCaseCurrencyCode));
