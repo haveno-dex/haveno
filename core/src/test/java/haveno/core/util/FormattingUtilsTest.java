@@ -34,6 +34,17 @@ public class FormattingUtilsTest {
     }
 
     @Test
+    public void testFormatToPercentWithPersianLocale() {
+        Locale.setDefault(Locale.forLanguageTag("fa-IR"));
+        try {
+            assertEquals("15.00", FormattingUtils.formatToPercent(0.15));
+            assertEquals(0.15, ParsingUtils.parsePercentStringToDouble(FormattingUtils.formatToPercentWithSymbol(0.15)));
+        } finally {
+            Locale.setDefault(new Locale("en", "US"));
+        }
+    }
+
+    @Test
     public void testFormatDurationAsWords() {
         long oneDay = TimeUnit.DAYS.toMillis(1);
         long oneHour = TimeUnit.HOURS.toMillis(1);

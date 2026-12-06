@@ -18,6 +18,7 @@
 package haveno.desktop.components;
 
 import com.jfoenix.controls.JFXButton;
+import haveno.core.locale.GlobalSettings;
 import haveno.desktop.Navigation;
 import haveno.desktop.common.view.View;
 import javafx.beans.property.BooleanProperty;
@@ -124,7 +125,7 @@ public class MenuItem extends JFXButton implements Toggle {
     }
 
     public void setLabelText(String value) {
-        setText(value.toUpperCase());
+        setText(value.toUpperCase(GlobalSettings.getLocale()));
     }
 
 

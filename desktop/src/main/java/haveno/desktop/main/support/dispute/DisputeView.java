@@ -114,6 +114,7 @@ import javafx.scene.text.Text;
 import javafx.util.Callback;
 import javafx.util.Duration;
 import lombok.Getter;
+import org.apache.commons.lang3.StringUtils;
 import org.fxmisc.easybind.EasyBind;
 import org.fxmisc.easybind.Subscription;
 
@@ -125,6 +126,7 @@ import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -560,56 +562,56 @@ public abstract class DisputeView extends ActivatableView<VBox, Void> implements
     }
 
     protected FilterResult getFilterResult(Dispute dispute, String filterTerm) {
-        String filter = filterTerm.trim().toLowerCase();
+        String filter = filterTerm.trim();
         if (filter.isEmpty()) {
             return FilterResult.NO_FILTER;
         }
 
-        if (dispute.getTradeId().toLowerCase().contains(filter)) {
+        if (StringUtils.containsIgnoreCase(dispute.getTradeId(), filter)) {
             return FilterResult.TRADE_ID;
         }
 
-        if (DisplayUtils.formatDate(dispute.getOpeningDate()).toLowerCase().contains(filter)) {
+        if (StringUtils.containsIgnoreCase(DisplayUtils.formatDate(dispute.getOpeningDate()), filter)) {
             return FilterResult.OPENING_DATE;
         }
 
-        if (dispute.getContract().getBuyerNodeAddress().getFullAddress().contains(filter)) {
+        if (StringUtils.containsIgnoreCase(dispute.getContract().getBuyerNodeAddress().getFullAddress(), filter)) {
             return FilterResult.BUYER_NODE_ADDRESS;
         }
 
-        if (dispute.getContract().getSellerNodeAddress().getFullAddress().contains(filter)) {
+        if (StringUtils.containsIgnoreCase(dispute.getContract().getSellerNodeAddress().getFullAddress(), filter)) {
             return FilterResult.SELLER_NODE_ADDRESS;
         }
 
-        if (dispute.getBuyerPaymentAccountPayload() != null && dispute.getBuyerPaymentAccountPayload().getPaymentDetails().toLowerCase().contains(filter)) {
+        if (dispute.getBuyerPaymentAccountPayload() != null && StringUtils.containsIgnoreCase(dispute.getBuyerPaymentAccountPayload().getPaymentDetails(), filter)) {
             return FilterResult.BUYER_ACCOUNT_DETAILS;
         }
 
-        if (dispute.getSellerPaymentAccountPayload() != null && dispute.getSellerPaymentAccountPayload().getPaymentDetails().toLowerCase().contains(filter)) {
+        if (dispute.getSellerPaymentAccountPayload() != null && StringUtils.containsIgnoreCase(dispute.getSellerPaymentAccountPayload().getPaymentDetails(), filter)) {
             return FilterResult.SELLER_ACCOUNT_DETAILS;
         }
 
-        if (dispute.getPayoutTxId() != null && dispute.getPayoutTxId().contains(filter)) {
+        if (dispute.getPayoutTxId() != null && StringUtils.containsIgnoreCase(dispute.getPayoutTxId(), filter)) {
             return FilterResult.PAYOUT_TX;
         }
 
-        if (dispute.getDelayedPayoutTxId() != null && dispute.getDelayedPayoutTxId().contains(filter)) {
+        if (dispute.getDelayedPayoutTxId() != null && StringUtils.containsIgnoreCase(dispute.getDelayedPayoutTxId(), filter)) {
             return FilterResult.DEL_PAYOUT_TX;
         }
 
         DisputeResult disputeResult = dispute.getDisputeResultProperty().get();
         if (disputeResult != null) {
             ChatMessage chatMessage = disputeResult.getChatMessage();
-            if (chatMessage != null && chatMessage.getMessage().toLowerCase().contains(filter)) {
+            if (chatMessage != null && StringUtils.containsIgnoreCase(chatMessage.getMessage(), filter)) {
                 return FilterResult.RESULT_MESSAGE;
             }
 
-            if (disputeResult.getReason().name().toLowerCase().contains(filter)) {
+            if (StringUtils.containsIgnoreCase(disputeResult.getReason().name(), filter)) {
                 return FilterResult.REASON;
             }
         }
 
-        if (dispute.getContractAsJson().toLowerCase().contains(filter)) {
+        if (StringUtils.containsIgnoreCase(dispute.getContractAsJson(), filter)) {
             return FilterResult.JSON;
         }
 
@@ -802,7 +804,7 @@ public abstract class DisputeView extends ActivatableView<VBox, Void> implements
                 .append("Summary notes (other trader)");
 
 
-        SimpleDateFormat dateFormatter = new SimpleDateFormat("yyyy MM dd HH:mm:ss");
+        SimpleDateFormat dateFormatter = new SimpleDateFormat("yyyy MM dd HH:mm:ss", Locale.ROOT);
         AtomicInteger disputeIndex = new AtomicInteger();
         allDisputes.forEach(disputesPerTrade -> {
             if (disputesPerTrade.size() > 0) {

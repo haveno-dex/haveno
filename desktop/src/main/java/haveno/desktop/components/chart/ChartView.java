@@ -63,6 +63,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -764,7 +765,7 @@ public abstract class ChartView<T extends ChartViewModel<? extends ChartDataMode
         Set<Node> result = new HashSet<>();
         if (node != null) {
             for (int i = 0; i < getMaxSeriesSize(); i++) {
-                result.addAll(node.lookupAll(String.format(style, i)));
+                result.addAll(node.lookupAll(String.format(Locale.ROOT, style, i)));
             }
         }
         return result;

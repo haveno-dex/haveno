@@ -5,6 +5,7 @@ import haveno.core.locale.CountryUtil;
 import haveno.core.locale.Res;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 public class SepaIBANValidator extends IBANValidator {
@@ -15,7 +16,7 @@ public class SepaIBANValidator extends IBANValidator {
 
         if (result.isValid) {
             List<Country> sepaCountries = CountryUtil.getAllSepaCountries();
-            String ibanCountryCode = input.substring(0, 2).toUpperCase();
+            String ibanCountryCode = input.substring(0, 2).toUpperCase(Locale.ROOT);
             Optional<Country> ibanCountry = sepaCountries
                     .stream()
                     .filter(c -> c.code.equals(ibanCountryCode))

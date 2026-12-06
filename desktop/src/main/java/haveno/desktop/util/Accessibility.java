@@ -45,6 +45,7 @@ import javafx.scene.input.MouseEvent;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Helpers to expose the UI to screen readers (e.g. VoiceOver).
@@ -106,7 +107,7 @@ public final class Accessibility {
 
     // derives a readable fallback name from an icon constant, e.g. CONTENT_COPY -> "Content copy"
     public static String iconName(GlyphIcons icon) {
-        String name = icon.name().toLowerCase().replace('_', ' ');
+        String name = icon.name().toLowerCase(Locale.ROOT).replace('_', ' ');
         return Character.toUpperCase(name.charAt(0)) + name.substring(1);
     }
 

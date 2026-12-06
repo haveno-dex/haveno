@@ -174,7 +174,7 @@ public class HavenoUtils {
     private static final long CENTINEROS_AU_MULTIPLIER = 10000;
     private static final BigInteger XMR_AU_MULTIPLIER = new BigInteger("1000000000000");
     public static final DecimalFormat XMR_FORMATTER = new DecimalFormat("##############0.000000000000", DECIMAL_FORMAT_SYMBOLS);
-    public static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("dd-MM-yyyy HH:mm:ss");
+    public static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("dd-MM-yyyy HH:mm:ss", Locale.ROOT);
     private static List<String> bip39Words = new ArrayList<String>();
 
     // shared references TODO: better way to share references?
@@ -431,7 +431,7 @@ public class HavenoUtils {
         if (challenge == null) return null;
 
         // tokenize passphrase
-        String[] words = challenge.toLowerCase().split(" ");
+        String[] words = challenge.toLowerCase(Locale.ROOT).split(" ");
 
         // collect up to first 4 letters of each word, which are unique in bip39
         List<String> prefixes = new ArrayList<String>();

@@ -22,6 +22,7 @@ import com.google.common.base.Optional;
 import com.google.common.collect.Sets;
 import joptsimple.ValueConverter;
 
+import java.util.Locale;
 import java.util.Set;
 
 /**
@@ -47,7 +48,7 @@ class EnumValueConverter implements ValueConverter<Enum> {
      */
     @Override
     public Enum convert(String value) {
-        Set<String> candidates = Sets.newHashSet(value, value.toUpperCase(), value.toLowerCase());
+        Set<String> candidates = Sets.newHashSet(value, value.toUpperCase(Locale.ROOT), value.toLowerCase(Locale.ROOT));
         for (String candidate : candidates) {
             Optional<? extends Enum> result = Enums.getIfPresent(enumType, candidate);
             if (result.isPresent())

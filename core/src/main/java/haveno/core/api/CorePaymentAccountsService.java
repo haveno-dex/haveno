@@ -43,6 +43,7 @@ import java.io.File;
 import static java.lang.String.format;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -116,7 +117,7 @@ public class CorePaymentAccountsService {
     }
 
     PaymentAccountForm getPaymentAccountForm(String paymentMethodId) {
-        return PaymentAccountForm.getForm(paymentMethodId.toUpperCase());
+        return PaymentAccountForm.getForm(paymentMethodId.toUpperCase(Locale.ROOT));
     }
 
     PaymentAccountForm getPaymentAccountForm(PaymentAccount paymentAccount) {
@@ -141,14 +142,14 @@ public class CorePaymentAccountsService {
                                                       boolean tradeInstant) {
         accountService.checkAccountOpen();
         verifyAccountNameUnique(accountName);
-        verifyCryptoCurrencyAddress(currencyCode.toUpperCase(), address);
+        verifyCryptoCurrencyAddress(currencyCode.toUpperCase(Locale.ROOT), address);
         AssetAccount cryptoCurrencyAccount = tradeInstant
                 ? (InstantCryptoCurrencyAccount) PaymentAccountFactory.getPaymentAccount(PaymentMethod.BLOCK_CHAINS_INSTANT)
                 : (CryptoCurrencyAccount) PaymentAccountFactory.getPaymentAccount(PaymentMethod.BLOCK_CHAINS);
         cryptoCurrencyAccount.init();
         cryptoCurrencyAccount.setAccountName(accountName);
         cryptoCurrencyAccount.setAddress(address);
-        Optional<CryptoCurrency> cryptoCurrency = getCryptoCurrency(currencyCode.toUpperCase());
+        Optional<CryptoCurrency> cryptoCurrency = getCryptoCurrency(currencyCode.toUpperCase(Locale.ROOT));
         cryptoCurrency.ifPresent(cryptoCurrencyAccount::setSingleTradeCurrency);
         user.addPaymentAccount(cryptoCurrencyAccount);
         log.info("Saved crypto payment account with id {} and payment method {}.",
@@ -200,7 +201,7 @@ public class CorePaymentAccountsService {
             throw new IllegalArgumentException(
                     format("%s is not a valid %s address",
                             address,
-                            cryptoCurrencyCode.toLowerCase()));
+                            cryptoCurrencyCode.toLowerCase(Locale.ROOT)));
     }
 
     private Asset getAsset(String cryptoCurrencyCode) {
@@ -209,7 +210,7 @@ public class CorePaymentAccountsService {
                 baseCurrencyNetwork())
                 .orElseThrow(() -> new IllegalStateException(
                         format("crypto currency with code '%s' not found",
-                                cryptoCurrencyCode.toLowerCase())));
+                                cryptoCurrencyCode.toLowerCase(Locale.ROOT))));
     }
 
     private void verifyPaymentAccountHasRequiredFields(PaymentAccount paymentAccount) {

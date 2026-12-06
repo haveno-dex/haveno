@@ -39,6 +39,7 @@ import javafx.scene.control.TextFormatter;
 import javafx.scene.layout.GridPane;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static haveno.desktop.util.FormBuilder.addCompactTopLabelTextField;
@@ -126,7 +127,7 @@ public class SepaInstantForm extends GeneralSepaForm {
 
             if (ibanInputTextField.validate()) {
                 List<Country> countries = CountryUtil.getAllSepaCountries();
-                String ibanCountryCode = newValue.substring(0, 2).toUpperCase();
+                String ibanCountryCode = newValue.substring(0, 2).toUpperCase(Locale.ROOT);
                 Optional<Country> ibanCountry = countries
                         .stream()
                         .filter(c -> c.code.equals(ibanCountryCode))

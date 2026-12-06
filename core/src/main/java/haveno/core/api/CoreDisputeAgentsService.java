@@ -45,6 +45,7 @@ import java.util.ArrayList;
 import static java.util.Arrays.asList;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
@@ -227,7 +228,7 @@ class CoreDisputeAgentsService {
     }
 
     private Optional<SupportType> getSupportType(String disputeAgentType) {
-        switch (disputeAgentType.toLowerCase()) {
+        switch (disputeAgentType.toLowerCase(Locale.ROOT)) {
             case "arbitrator":
                 return Optional.of(ARBITRATION);
             case "mediator":

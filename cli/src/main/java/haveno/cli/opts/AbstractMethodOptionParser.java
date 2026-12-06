@@ -24,6 +24,7 @@ import joptsimple.OptionSpec;
 import lombok.Getter;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -81,7 +82,7 @@ abstract class AbstractMethodOptionParser implements MethodOpts {
             return null;
 
         var optionToken = "option ";
-        var cliMessage = ex.getMessage().toLowerCase();
+        var cliMessage = ex.getMessage().toLowerCase(Locale.ROOT);
         if (cliMessage.startsWith(optionToken) && cliMessage.length() > optionToken.length()) {
             cliMessage = cliMessage.substring(cliMessage.indexOf(" ") + 1);
         }
