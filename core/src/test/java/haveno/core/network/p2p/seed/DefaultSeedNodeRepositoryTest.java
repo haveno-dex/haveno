@@ -26,7 +26,10 @@ import haveno.network.p2p.network.Connection;
 import haveno.network.p2p.network.NetworkNode;
 import haveno.network.p2p.peers.PeerManager;
 import haveno.network.p2p.storage.P2PDataStorage;
+import java.io.IOException;
 import java.lang.reflect.Field;
+import java.nio.file.Files;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -61,6 +64,18 @@ public class DefaultSeedNodeRepositoryTest {
     public void getSeedNodes() {
         DefaultSeedNodeRepository DUT = new DefaultSeedNodeRepository(new Config());
         assertFalse(DUT.getSeedNodeAddresses().isEmpty());
+    }
+
+    @Test
+    public void getSeedNodesWithTurkishLocale() throws IOException {
+        Locale defaultLocale = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            Config config = new Config(format("--%s=%s", Config.APP_DATA_DIR, Files.createTempDirectory("haveno")));
+            assertFalse(new DefaultSeedNodeRepository(config).getSeedNodeAddresses().isEmpty());
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
     }
 
     @Test
