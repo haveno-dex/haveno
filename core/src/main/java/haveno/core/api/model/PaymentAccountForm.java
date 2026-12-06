@@ -43,6 +43,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -285,7 +286,7 @@ public final class PaymentAccountForm implements PersistablePayload {
             // Creates a tmp file that includes a random number string between the
             // prefix and suffix, i.e., sepa_form_13243546575879.json, so there is
             // little chance this will fail because the tmp file already exists.
-            file = File.createTempFile(paymentMethodId.toLowerCase() + "_form_",
+            file = File.createTempFile(paymentMethodId.toLowerCase(Locale.ROOT) + "_form_",
                     ".json",
                     Paths.get(getProperty("java.io.tmpdir")).toFile());
         } catch (IOException ex) {

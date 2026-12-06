@@ -18,6 +18,7 @@
 package haveno.cli.opts;
 
 
+import java.util.Locale;
 import joptsimple.OptionSpec;
 
 import static haveno.cli.CryptoCurrencyUtil.apiDoesSupportCryptoCurrency;
@@ -63,11 +64,11 @@ public class CreateCryptoCurrencyPaymentAcctOptionParser extends AbstractMethodO
         String cryptoCurrencyCode = options.valueOf(currencyCodeOpt);
         if (!apiDoesSupportCryptoCurrency(cryptoCurrencyCode))
             throw new IllegalArgumentException(format("api does not support %s payment accounts",
-                    cryptoCurrencyCode.toLowerCase()));
+                    cryptoCurrencyCode.toLowerCase(Locale.ROOT)));
 
         if (!options.has(addressOpt) || options.valueOf(addressOpt).isEmpty())
             throw new IllegalArgumentException(format("no %s address specified",
-                    cryptoCurrencyCode.toLowerCase()));
+                    cryptoCurrencyCode.toLowerCase(Locale.ROOT)));
 
         return this;
     }

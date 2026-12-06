@@ -84,6 +84,7 @@ import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
 import static haveno.cli.CurrencyFormat.formatMarketPrice;
@@ -758,7 +759,7 @@ public class CliMain {
                             ? client.getOpenTrades()
                             : client.getTradeHistory(category);
                     if (trades.isEmpty()) {
-                        out.printf("no %s trades found%n", category.name().toLowerCase());
+                        out.printf("no %s trades found%n", category.name().toLowerCase(Locale.ROOT));
                     } else {
                         var tableType = category.equals(OPEN)
                                 ? OPEN_TRADES_TBL
@@ -864,7 +865,7 @@ public class CliMain {
                     }
                     var paymentMethodId = opts.getPaymentMethodId();
                     String jsonString = client.getPaymentAcctFormAsJson(paymentMethodId);
-                    File jsonFile = saveFileToDisk(paymentMethodId.toLowerCase(),
+                    File jsonFile = saveFileToDisk(paymentMethodId.toLowerCase(Locale.ROOT),
                             ".json",
                             jsonString);
                     out.printf("payment account form %s%nsaved to %s%n",
@@ -1200,7 +1201,7 @@ public class CliMain {
         // TODO if we use const type for enum we need add some mapping.  Even if we don't
         //  change now it is handy to have flexibility in case we change internal code
         //  and don't want to break user commands.
-        return Method.valueOf(methodName.toLowerCase());
+        return Method.valueOf(methodName.toLowerCase(Locale.ROOT));
     }
 
     private static final SimpleDateFormat DATE_FORMAT_ISO_8601 = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'");

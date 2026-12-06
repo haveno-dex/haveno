@@ -44,6 +44,7 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Text;
 import javafx.scene.text.TextAlignment;
+import org.apache.commons.lang3.StringUtils;
 
 // Wizard step to choose the preferred display currency from a searchable list, preselected from the system locale.
 // Skipped on a quick start, which keeps the preselected currency.
@@ -139,11 +140,11 @@ public class StartupWizardCurrencyStep implements StartupWizard.Step {
 
     // filter by name or code; keep the selection if it still matches, else move it to the first match
     private void applyFilter(String text) {
-        String filter = text == null ? "" : text.trim().toLowerCase();
+        String filter = text == null ? "" : text.trim();
         applyingFilter = true;
         filteredCurrencies.setPredicate(currency -> filter.isEmpty()
-                || currency.getName().toLowerCase().contains(filter)
-                || currency.getCode().toLowerCase().contains(filter));
+                || StringUtils.containsIgnoreCase(currency.getName(), filter)
+                || StringUtils.containsIgnoreCase(currency.getCode(), filter));
         applyingFilter = false;
         if (filteredCurrencies.contains(selectedCurrency)) {
             currencyListView.getSelectionModel().select(selectedCurrency);

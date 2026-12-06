@@ -19,6 +19,8 @@ package haveno.common.util;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.Locale;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -42,6 +44,17 @@ public class UtilitiesTest {
         String redacted = Utilities.redactSensitiveInfo(leaky);
         assertFalse(redacted.contains(userHome), "user home directory should be redacted from error message");
         assertTrue(redacted.contains("[redacted]"));
+    }
+
+    @Test
+    public void testRandomPrefixWithTurkishLocale() {
+        Locale defaultLocale = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            for (int i = 0; i < 1000; i++) assertTrue(Utilities.getRandomPrefix(5, 8).matches("[A-Za-z0-9]+"));
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
     }
 
     @Test
