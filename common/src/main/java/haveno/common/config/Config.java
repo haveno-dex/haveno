@@ -23,6 +23,7 @@ import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -910,8 +911,13 @@ public class Config {
                 throw new ConfigException("The '%s' option forwards to 127.0.0.1, so '%s' must be 127.0.0.1 or a wildcard address", API_HIDDEN_SERVICE, API_BIND_ADDRESS);
         }
 
+        // rename a network directory named with a dotless i by the default locale, or keep using it if it cannot be renamed
+        File xmrNetworkDir = new File(appDataDir, baseCurrencyNetwork.name().toLowerCase(Locale.ROOT));
+        File dotlessDir = new File(appDataDir, baseCurrencyNetwork.name().toLowerCase(Locale.forLanguageTag("tr")));
+        if (!xmrNetworkDir.exists() && dotlessDir.exists() && !dotlessDir.renameTo(xmrNetworkDir)) xmrNetworkDir = dotlessDir;
+
         // Create all appDataDir subdirectories and assign to their respective properties
-        File xmrNetworkDir = mkdir(appDataDir, baseCurrencyNetwork.name().toLowerCase());
+        mkdir(appDataDir, xmrNetworkDir.getName());
         this.keyStorageDir = mkdir(xmrNetworkDir, "keys");
         this.storageDir = mkdir(xmrNetworkDir, "db");
         this.torDir = mkdir(xmrNetworkDir, "tor");
