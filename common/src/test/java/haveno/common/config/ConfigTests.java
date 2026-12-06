@@ -10,6 +10,7 @@ import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 
 import static haveno.common.config.Config.API_BIND_ADDRESS;
 import static haveno.common.config.Config.API_HIDDEN_SERVICE;
@@ -247,6 +248,18 @@ public class ConfigTests {
         assertTrue(config.storageDir.exists());
         assertTrue(config.torDir.exists());
         assertTrue(config.walletDir.exists());
+    }
+
+    @Test
+    public void whenDefaultLocaleIsTurkish_thenMainnetDirHasNoDotlessI() throws IOException {
+        Locale defaultLocale = Locale.getDefault();
+        Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+        try {
+            Config config = configWithOpts(opt(APP_DATA_DIR, createTempDirectory("myapp")));
+            assertEquals("xmr_mainnet", config.storageDir.getParentFile().getName());
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
     }
 
     @Test

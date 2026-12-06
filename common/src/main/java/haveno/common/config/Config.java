@@ -23,6 +23,7 @@ import java.net.UnknownHostException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -911,7 +912,7 @@ public class Config {
         }
 
         // Create all appDataDir subdirectories and assign to their respective properties
-        File xmrNetworkDir = mkdir(appDataDir, baseCurrencyNetwork.name().toLowerCase());
+        File xmrNetworkDir = mkdir(appDataDir, baseCurrencyNetwork.name().toLowerCase(Locale.ROOT));
         this.keyStorageDir = mkdir(xmrNetworkDir, "keys");
         this.storageDir = mkdir(xmrNetworkDir, "db");
         this.torDir = mkdir(xmrNetworkDir, "tor");
