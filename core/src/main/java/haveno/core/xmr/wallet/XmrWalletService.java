@@ -1468,7 +1468,9 @@ public class XmrWalletService extends XmrWalletBase {
                 if (sourceWallet == null) throw new WalletUnavailableException("Main wallet is not available");
                 MoneroSubaddress subaddress;
                 try {
-                    subaddress = sourceWallet.createSubaddress(0);
+                    do {
+                        subaddress = sourceWallet.createSubaddress(0);
+                    } while (xmrAddressEntryList.getAddressEntriesAsListImmutable().stream().map(XmrAddressEntry::getAddressString).anyMatch(subaddress.getAddress()::equals)); // a force closed wallet forgets unsaved subaddresses
                 } catch (Exception e) {
                     if (wallet != sourceWallet) throw new WalletUnavailableException("Main wallet changed while creating an address", e);
                     throw e;
