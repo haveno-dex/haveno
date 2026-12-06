@@ -307,13 +307,21 @@ public final class ChatMessage extends SupportMessage {
         this.acknowledgedProperty.set(acknowledged);
     }
 
-    // each chat message notifies the user if an ACK is not received in time, unless sending already failed
+    // each chat message notifies the user if an ACK is not received in time, unless sending already failed:
+    // 5 minutes for the direct connection and mailbox broadcast, then 60 seconds for the ACK once arrived
     public void startAckTimer() {
-        UserThread.runAfter(() -> {
+        Runnable timeout = () -> {
             if (!this.getAcknowledgedProperty().get() && !this.getStoredInMailboxProperty().get() && this.ackErrorProperty.get() == null && this.getSendMessageErrorProperty().get() == null) {
                 this.ackTimedOutProperty.set(true);
             }
-        }, 60, TimeUnit.SECONDS);
+        };
+        UserThread.runAfter(() -> {
+            if (!arrivedProperty.get()) timeout.run();
+        }, 5, TimeUnit.MINUTES);
+        arrivedProperty.addListener(observable -> {
+            ackTimedOutProperty.set(false);
+            UserThread.runAfter(timeout, 60, TimeUnit.SECONDS);
+        });
     }
 
     public ReadOnlyBooleanProperty acknowledgedProperty() {
