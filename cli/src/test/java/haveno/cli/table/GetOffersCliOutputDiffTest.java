@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Locale;
 
 import static haveno.cli.table.builder.TableType.OFFER_TBL;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -105,6 +106,18 @@ public class GetOffersCliOutputDiffTest extends AbstractCliTest {
     private void getAvailableSellBchOffers() {
         var offers = bobClient.getOffers(SELL.name(), "BCH");
         printAndCheckDiffs(offers, SELL.name(), "BCH");
+    }
+
+    @Test
+    public void testOfferDateUsesIso8601WithThaiLocale() {
+        Locale original = Locale.getDefault(Locale.Category.FORMAT);
+        Locale.setDefault(Locale.Category.FORMAT, Locale.forLanguageTag("th-TH"));
+        try {
+            OfferInfo offer = OfferInfo.newBuilder().setBaseCurrencyCode("XMR").setCounterCurrencyCode("USD").setDate(0L).build();
+            assertTrue(new TableBuilder(OFFER_TBL, List.of(offer)).build().toString().contains("1970-01-01T00:00:00Z"));
+        } finally {
+            Locale.setDefault(Locale.Category.FORMAT, original);
+        }
     }
 
     @Test

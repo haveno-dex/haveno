@@ -360,7 +360,7 @@ public class CliMain {
                         return;
                     }
                     var backupFile = opts.getBackupFile().isEmpty()
-                            ? format("haveno-account-backup_%d.zip", new Date().getTime())
+                            ? format(Locale.ROOT, "haveno-account-backup_%d.zip", new Date().getTime())
                             : opts.getBackupFile();
                     Path path = Paths.get(backupFile);
                     Path temporary = null;
@@ -1204,7 +1204,7 @@ public class CliMain {
         return Method.valueOf(methodName.toLowerCase(Locale.ROOT));
     }
 
-    private static final SimpleDateFormat DATE_FORMAT_ISO_8601 = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'");
+    private static final SimpleDateFormat DATE_FORMAT_ISO_8601 = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT);
 
     private static String formatTimestamp(long timestamp) {
         DATE_FORMAT_ISO_8601.setTimeZone(getTimeZone("UTC"));
