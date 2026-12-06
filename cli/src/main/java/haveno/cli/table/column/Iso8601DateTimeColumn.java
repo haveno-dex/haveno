@@ -19,6 +19,7 @@ package haveno.cli.table.column;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Locale;
 import java.util.stream.IntStream;
 
 import static com.google.common.base.Strings.padEnd;
@@ -32,7 +33,7 @@ import static java.util.TimeZone.getTimeZone;
  */
 public class Iso8601DateTimeColumn extends LongColumn {
 
-    protected final SimpleDateFormat iso8601DateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'");
+    protected final SimpleDateFormat iso8601DateFormat = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.ROOT);
 
     // The default Iso8601DateTimeColumn JUSTIFICATION is LEFT.
     public Iso8601DateTimeColumn(String name) {

@@ -8,6 +8,7 @@ import haveno.core.locale.Res;
 import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
 import haveno.core.monetary.TraditionalMoney;
+import haveno.core.trade.HavenoUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.time.DurationFormatUtils;
@@ -33,7 +34,7 @@ public class FormattingUtils {
     private static final MonetaryFormat priceFormat4Decimals = new MonetaryFormat().shift(0).minDecimals(4).repeatOptionalDecimals(0, 0);
     private static final MonetaryFormat priceFormat8Decimals = new MonetaryFormat().shift(0).minDecimals(8).repeatOptionalDecimals(0, 0);
     private static final MonetaryFormat cryptoFormat = new MonetaryFormat().shift(0).minDecimals(CryptoMoney.SMALLEST_UNIT_EXPONENT).repeatOptionalDecimals(0, 0);
-    private static final DecimalFormat decimalFormat = new DecimalFormat("#.#");
+    private static final DecimalFormat decimalFormat = new DecimalFormat("#.#", HavenoUtils.DECIMAL_FORMAT_SYMBOLS);
 
     public static String formatVersion() {
         return Res.get("mainView.footer.version", Version.VERSION);
@@ -212,11 +213,11 @@ public class FormattingUtils {
     }
 
     public static String formatToRoundedPercentWithSymbol(double value) {
-        return formatToPercent(value, new DecimalFormat("#")) + "%";
+        return formatToPercent(value, new DecimalFormat("#", HavenoUtils.DECIMAL_FORMAT_SYMBOLS)) + "%";
     }
 
     public static String formatToClampedRoundedPercentWithSymbol(double value) {
-        return formatToPercent(clampPercentTo99(value), new DecimalFormat("#")) + "%";
+        return formatToPercent(clampPercentTo99(value), new DecimalFormat("#", HavenoUtils.DECIMAL_FORMAT_SYMBOLS)) + "%";
     }
 
     private static double clampPercentTo99(double value) {
@@ -228,7 +229,7 @@ public class FormattingUtils {
     }
 
     public static String formatToPercent(double value) {
-        DecimalFormat decimalFormat = new DecimalFormat("#.##");
+        DecimalFormat decimalFormat = new DecimalFormat("#.##", HavenoUtils.DECIMAL_FORMAT_SYMBOLS);
         decimalFormat.setMinimumFractionDigits(2);
         decimalFormat.setMaximumFractionDigits(2);
 
