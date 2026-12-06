@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
 import static com.natpryce.makeiteasy.MakeItEasy.a;
 import static com.natpryce.makeiteasy.MakeItEasy.make;
@@ -31,6 +32,26 @@ public class FormattingUtilsTest {
         GlobalSettings.setLocale(new Locale("en", "US"));
         Res.setBaseCurrencyCode("XMR");
         Res.setBaseCurrencyName("Monero");
+    }
+
+    @Test
+    public void testParsedNumbersWithPersianLocale() {
+        Locale.setDefault(Locale.forLanguageTag("fa-IR"));
+        try {
+            assertEquals(12345670000L, ParsingUtils.parsePriceStringToLong("USD", "123.4567", 4));
+            assertEquals("15.00", FormattingUtils.formatToPercent(0.15));
+            assertEquals(0.15, ParsingUtils.parsePercentStringToDouble(FormattingUtils.formatToPercentWithSymbol(0.15)));
+        } finally {
+            Locale.setDefault(new Locale("en", "US"));
+        }
+    }
+
+    @Test
+    public void testConcurrentPricePrecision() {
+        IntStream.range(0, 1000).parallel().forEach(i -> {
+            assertEquals("1.23", FormattingUtils.formatMarketPrice(1.23456789, 2));
+            assertEquals(123456789L, ParsingUtils.parsePriceStringToLong("USD", "1.23456789", 8));
+        });
     }
 
     @Test

@@ -43,6 +43,7 @@ import java.io.IOException;
 import java.nio.file.Paths;
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -172,7 +173,7 @@ public class BackupView extends ActivatableView<GridPane, Void> {
                         }
 
                         // copy data directory to backup directory
-                        String dateString = new SimpleDateFormat("yyyy-MM-dd-HHmmss").format(new Date());
+                        String dateString = new SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.ROOT).format(new Date());
                         String destination = Paths.get(backupDirectory, "haveno_backup_" + dateString).toString();
                         File destinationFile = new File(destination);
                         FileUtil.copyDirectory(dataDir, destinationFile);
