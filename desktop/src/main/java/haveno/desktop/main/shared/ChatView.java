@@ -610,7 +610,7 @@ public class ChatView extends AnchorPane {
                         } else if (message.ackTimedOutProperty().get()) {
                             visible = true;
                             icon = FontAwesomeIcon.EXCLAMATION_CIRCLE;
-                            text = Res.get("support.error", Res.get("support.errorTimeout"));
+                            text = Res.get("support.errorTimeout");
                             statusIcon.getStyleClass().add("error-text");
                             statusInfoLabel.getStyleClass().add("error-text");
                         } else if (!message.isSystemMessage() && !sendingMessages.contains(message)) {

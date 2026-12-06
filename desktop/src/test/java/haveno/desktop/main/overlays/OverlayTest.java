@@ -3192,6 +3192,11 @@ public class OverlayTest {
             gui = mockStatic(GUIUtil.class);
             tooltips = mockConstruction(Tooltip.class);
             scheduler = mockStatic(UserThread.class, CALLS_REAL_METHODS);
+            scheduler.when(() -> UserThread.runAfter(any(Runnable.class), eq(5L), eq(TimeUnit.MINUTES)))
+                    .thenAnswer(invocation -> {
+                        timeout = invocation.getArgument(0);
+                        return mock(Timer.class);
+                    });
             scheduler.when(() -> UserThread.runAfter(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS)))
                     .thenAnswer(invocation -> {
                         timeout = invocation.getArgument(0);
@@ -3226,7 +3231,7 @@ public class OverlayTest {
             ChatMessage message = send();
             assertStatus(Res.get("support.sendingMessage"), false);
             timeout.run();
-            assertStatus(Res.get("support.error", Res.get("support.errorTimeout")), true);
+            assertStatus(Res.get("support.errorTimeout"), true);
             assertNull(message.ackErrorProperty().get());
             message.setStoredInMailbox(true);
             assertStatus(Res.get("support.savedInMailbox"), false);
@@ -3261,6 +3266,29 @@ public class OverlayTest {
         }
 
         @Test
+        void arrivalRestartsTimeoutForAcknowledgement() throws ReflectiveOperationException {
+            ChatMessage message = send();
+            Runnable transportTimeout = timeout;
+            scheduler.verify(() -> UserThread.runAfter(any(Runnable.class), eq(60L), eq(TimeUnit.SECONDS)), never());
+            message.setArrived(true);
+            transportTimeout.run(); // the callback may already be queued on the user thread
+            assertStatus(Res.get("support.transient"), false);
+            timeout.run();
+            assertStatus(Res.get("support.errorTimeout"), true);
+        }
+
+        @Test
+        void lateArrivalClearsTimeoutWhileWaitingForAcknowledgement() throws ReflectiveOperationException {
+            ChatMessage message = send();
+            timeout.run();
+            assertStatus(Res.get("support.errorTimeout"), true);
+            message.setArrived(true);
+            assertStatus(Res.get("support.deliveryUnconfirmed"), false);
+            timeout.run();
+            assertStatus(Res.get("support.errorTimeout"), true);
+        }
+
+        @Test
         void reopeningAnActiveSendKeepsItsStatus() throws ReflectiveOperationException {
             ChatMessage message = send();
             message.setArrived(true);
@@ -3268,7 +3296,7 @@ public class OverlayTest {
             show(message);
             assertStatus(Res.get("support.transient"), false);
             timeout.run();
-            assertStatus(Res.get("support.error", Res.get("support.errorTimeout")), true);
+            assertStatus(Res.get("support.errorTimeout"), true);
         }
 
         @Test
