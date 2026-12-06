@@ -17,8 +17,22 @@
 
 package haveno.core.network.p2p.seed;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import haveno.common.util.Hex;
+import haveno.core.federation.FederationManifest;
+import org.bitcoinj.core.ECKey;
+import org.junit.jupiter.api.io.TempDir;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import haveno.common.config.Config;
 import haveno.network.p2p.NodeAddress;
+import haveno.core.federation.FederationManager;
 import haveno.core.filter.FilterManager;
 import haveno.core.network.p2p.inventory.GetInventoryRequestHandler;
 import haveno.core.network.p2p.inventory.messages.GetInventoryRequest;
@@ -40,6 +54,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class DefaultSeedNodeRepositoryTest {
 
+    @TempDir
+    Path tempDir;
+
     @Test
     public void inventoryRequestsShareBoundedStorageSnapshot() throws Exception {
         P2PDataStorage storage = mock(P2PDataStorage.class);
@@ -59,7 +76,7 @@ public class DefaultSeedNodeRepositoryTest {
 
     @Test
     public void getSeedNodes() {
-        DefaultSeedNodeRepository DUT = new DefaultSeedNodeRepository(new Config());
+        DefaultSeedNodeRepository DUT = new DefaultSeedNodeRepository(new Config(), new FederationManager(new Config()));
         assertFalse(DUT.getSeedNodeAddresses().isEmpty());
     }
 
@@ -68,10 +85,63 @@ public class DefaultSeedNodeRepositoryTest {
         String seed1 = "asdf:8001";
         String seed2 = "fdsa:6001";
         String seedNodesOption = format("--%s=%s,%s", Config.SEED_NODES, seed1, seed2);
-        DefaultSeedNodeRepository DUT = new DefaultSeedNodeRepository(new Config(seedNodesOption));
+        DefaultSeedNodeRepository DUT = new DefaultSeedNodeRepository(new Config(seedNodesOption), new FederationManager(new Config(seedNodesOption)));
         assertFalse(DUT.getSeedNodeAddresses().isEmpty());
         assertEquals(2, DUT.getSeedNodeAddresses().size());
         assertTrue(DUT.getSeedNodeAddresses().contains(new NodeAddress(seed1)));
         assertTrue(DUT.getSeedNodeAddresses().contains(new NodeAddress(seed2)));
+    }
+
+    @Test
+    public void seedRepositoryUnionsExplicitAndManifestSeedsAndAppliesBans() throws IOException {
+        Path directory = tempDir.resolve("seed-networks");
+        Files.createDirectories(directory);
+        ECKey alphaKey = new ECKey();
+        ECKey betaKey = new ECKey();
+        write(directory.resolve("alpha.json"), manifest("alpha", List.of("alpha1.onion:9999", "alpha2.onion:9999"),
+                "alpha-arb.onion:9999", alphaKey));
+        write(directory.resolve("beta.json"), manifest("beta", List.of("beta1.onion:9999"),
+                "beta-arb.onion:9999", betaKey));
+        Config config = config("--federationManifests=" + directory,
+                "--federationDisabledNetworks=beta",
+                "--seedNodes=explicit.onion:7777",
+                "--bannedSeedNodes=alpha2.onion:9999");
+        FederationManager federationManager = new FederationManager(config);
+        DefaultSeedNodeRepository repository = new DefaultSeedNodeRepository(config, federationManager);
+
+        assertEquals(Set.of(new NodeAddress("explicit.onion:7777"), new NodeAddress("alpha1.onion:9999")),
+                Set.copyOf(repository.getSeedNodeAddresses()));
+        assertTrue(repository.getSeedNodeAddresses().contains(new NodeAddress("explicit.onion:7777")));
+        assertFalse(repository.getSeedNodeAddresses().contains(new NodeAddress("alpha2.onion:9999")));
+        assertFalse(repository.getSeedNodeAddresses().contains(new NodeAddress("beta1.onion:9999")));
+    }
+
+    private Config config(String... options) {
+        List<String> args = new ArrayList<>();
+        args.add("--appDataDir=" + tempDir);
+        for (String option : options) args.add(option);
+        return new Config(args.toArray(String[]::new));
+    }
+
+    private void write(Path path, String content) throws IOException {
+        Files.writeString(path, content);
+    }
+
+    private static String manifest(String networkId, List<String> seeds,
+                                   String arbitratorAddress, ECKey registrationKey) {
+        JsonObject root = new JsonObject();
+        root.addProperty("schemaVersion", FederationManifest.SCHEMA_VERSION);
+        root.addProperty("networkId", networkId);
+        root.addProperty("displayName", networkId);
+        JsonArray seedArray = new JsonArray();
+        seeds.forEach(seedArray::add);
+        root.add("seedNodes", seedArray);
+        JsonArray arbitratorArray = new JsonArray();
+        JsonObject arbitrator = new JsonObject();
+        arbitrator.addProperty("nodeAddress", arbitratorAddress);
+        arbitrator.addProperty("registrationPubKey", Hex.encode(registrationKey.getPubKey()));
+        arbitratorArray.add(arbitrator);
+        root.add("arbitrators", arbitratorArray);
+        return new Gson().toJson(root);
     }
 }

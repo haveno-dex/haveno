@@ -29,10 +29,10 @@ import haveno.network.p2p.NodeAddress;
 import lombok.extern.slf4j.Slf4j;
 
 import java.security.SecureRandom;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -125,23 +125,28 @@ public class DisputeAgentSelection {
 
     private static <T extends DisputeAgent> T getRandomDisputeAgent(DisputeAgentManager<T> disputeAgentManager,
                     Set<NodeAddress> excludedDisputeAgents) {
+        return getRandomDisputeAgent(disputeAgentManager.getObservableMap(), excludedDisputeAgents);
+    }
 
-        // get all dispute agents
-        Set<String> disputeAgents = disputeAgentManager.getObservableMap().values().stream()
-                        .map(disputeAgent -> disputeAgent.getNodeAddress().getFullAddress())
-                        .collect(Collectors.toSet());
+    /**
+     * Selects a random agent from an explicit map, so callers can narrow the candidate set (for
+     * example to arbitrators eligible to publish on the configured federation network).
+     */
+    public static <T extends DisputeAgent> T getRandomArbitrator(Map<NodeAddress, T> agents,
+                    Set<NodeAddress> excludedArbitrators) {
+        return getRandomDisputeAgent(agents, excludedArbitrators);
+    }
 
+    private static <T extends DisputeAgent> T getRandomDisputeAgent(Map<NodeAddress, T> agents,
+                    Set<NodeAddress> excludedDisputeAgents) {
         // remove excluded dispute agents
-        if (excludedDisputeAgents != null) disputeAgents.removeAll(excludedDisputeAgents.stream().map(NodeAddress::getFullAddress).collect(Collectors.toList()));
-        if (disputeAgents.isEmpty()) return null;
-
-        // get random dispute agent
-        String result = getRandomDisputeAgent(disputeAgents);
-        Optional<T> optionalDisputeAgent = disputeAgentManager.getObservableMap().values().stream()
-                        .filter(e -> e.getNodeAddress().getFullAddress().equals(result))
-                        .findAny();
-        checkArgument(optionalDisputeAgent.isPresent(), "optionalDisputeAgent has to be present");
-        return optionalDisputeAgent.get();
+        Set<NodeAddress> excluded = excludedDisputeAgents == null ? Set.of() : excludedDisputeAgents;
+        List<T> candidates = agents.entrySet().stream()
+                .filter(entry -> !excluded.contains(entry.getKey()))
+                .map(Map.Entry::getValue)
+                .collect(Collectors.toList());
+        if (candidates.isEmpty()) return null;
+        return candidates.get(RANDOM.nextInt(candidates.size()));
     }
 
     // Seconds an arbitrator has to receive a request before failing over to another one. A sole arbitrator
@@ -152,9 +157,4 @@ public class DisputeAgentSelection {
         return isSoleArbitrator ? Math.max(ackTimeout, TradeProtocol.TRADE_STEP_TIMEOUT_SECONDS - ackTimeout) : ackTimeout;
     }
 
-    private static String getRandomDisputeAgent(Set<String> disputeAgents) {
-        int randomIndex = RANDOM.nextInt(disputeAgents.size());
-        List<String> elements = new ArrayList<String>(disputeAgents);
-        return elements.get(randomIndex);
-    }
 }

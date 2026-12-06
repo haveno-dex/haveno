@@ -38,23 +38,65 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.common.config.Config;
 import haveno.common.crypto.KeyRing;
+import haveno.core.federation.FederationManager;
 import haveno.core.filter.FilterManager;
 import haveno.core.support.dispute.agent.DisputeAgentManager;
 import haveno.core.user.User;
+import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.storage.payload.ProtectedStorageEntry;
+import org.bitcoinj.core.Utils;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Singleton
 public class ArbitratorManager extends DisputeAgentManager<Arbitrator> {
 
+    private final FederationManager federationManager;
+
     @Inject
     public ArbitratorManager(KeyRing keyRing,
                              ArbitratorService arbitratorService,
                              User user,
-                             FilterManager filterManager) {
+                             FilterManager filterManager,
+                             FederationManager federationManager) {
         super(keyRing, arbitratorService, user, filterManager);
+        this.federationManager = federationManager;
+    }
+
+    @Override
+    public boolean isPublicKeyInList(String pubKeyAsHex) {
+        if (federationManager.isFederationEnabled()) {
+            return federationManager.isTrustedRegistrationKey(pubKeyAsHex);
+        }
+        return super.isPublicKeyInList(pubKeyAsHex);
+    }
+
+    @Override
+    public Map<NodeAddress, Arbitrator> getVerifiedDisputeAgents() {
+        Map<NodeAddress, Arbitrator> verified = super.getVerifiedDisputeAgents();
+        if (federationManager.isLegacyMode()) return verified;
+        return verified.entrySet().stream()
+                .filter(entry -> federationManager.isTrustedArbitrator(entry.getKey(),
+                        Utils.HEX.encode(entry.getValue().getRegistrationPubKey())))
+                .collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue,
+                        (first, second) -> first, LinkedHashMap::new));
+    }
+
+    /**
+     * Arbitrators which may sign new offers for this client. When --federationNetwork is set, only
+     * that network's arbitrators are eligible; otherwise any enabled network can sign.
+     */
+    public Map<NodeAddress, Arbitrator> getPublishableArbitrators() {
+        Map<NodeAddress, Arbitrator> result = new LinkedHashMap<>(getObservableMap());
+        if (federationManager.isFederationEnabled()) {
+            result.values().removeIf(arbitrator ->
+                    !federationManager.isArbitratorAllowedForPublishing(arbitrator.getNodeAddress()));
+        }
+        return result;
     }
 
     @Override

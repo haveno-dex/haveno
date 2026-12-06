@@ -78,6 +78,10 @@ public class Config {
     public static final String IGNORE_DEV_MSG = "ignoreDevMsg";
     public static final String PROVIDERS = "providers";
     public static final String SEED_NODES = "seedNodes";
+    public static final String FEDERATION_MANIFESTS = "federationManifests";
+    public static final String FEDERATION_TRUST_STORE = "federationTrustStore";
+    public static final String FEDERATION_DISABLED_NETWORKS = "federationDisabledNetworks";
+    public static final String FEDERATION_NETWORK = "federationNetwork";
     public static final String BAN_LIST = "banList";
     public static final String NODE_PORT = "nodePort";
     public static final String HIDDEN_SERVICE_ADDRESS = "hiddenServiceAddress";
@@ -189,6 +193,10 @@ public class Config {
     public final boolean ignoreDevMsg;
     public final List<String> providers;
     public final List<String> seedNodes;
+    public final List<String> federationManifests;
+    public final String federationTrustStore;
+    public final List<String> federationDisabledNetworks;
+    public final String federationNetwork;
     public final List<String> banList;
     public final boolean useLocalhostForP2P;
     public final int maxConnections;
@@ -454,6 +462,33 @@ public class Config {
                         .withRequiredArg()
                         .withValuesSeparatedBy(',')
                         .describedAs("host:port[,...]");
+
+        ArgumentAcceptingOptionSpec<String> federationManifestsOpt =
+                parser.accepts(FEDERATION_MANIFESTS, "Federation network manifest files or directories, comma separated. " +
+                        "Relative paths are resolved against the application data directory.")
+                        .withRequiredArg()
+                        .withValuesSeparatedBy(',')
+                        .describedAs("path[,...]");
+
+        ArgumentAcceptingOptionSpec<String> federationTrustStoreOpt =
+                parser.accepts(FEDERATION_TRUST_STORE, "JSON file pinning federation manifest SHA-256 fingerprints by network id. " +
+                        "When set, a manifest whose network id has a pin must match the pinned fingerprint exactly.")
+                        .withRequiredArg()
+                        .defaultsTo("")
+                        .describedAs("path");
+
+        ArgumentAcceptingOptionSpec<String> federationDisabledNetworksOpt =
+                parser.accepts(FEDERATION_DISABLED_NETWORKS, "Federation network ids to hide and refuse to trade with, comma separated.")
+                        .withRequiredArg()
+                        .withValuesSeparatedBy(',')
+                        .describedAs("networkId[,...]");
+
+        ArgumentAcceptingOptionSpec<String> federationNetworkOpt =
+                parser.accepts(FEDERATION_NETWORK, "Federation network id to use when publishing new offers. " +
+                        "If unset, any enabled federation network may sign new offers.")
+                        .withRequiredArg()
+                        .defaultsTo("")
+                        .describedAs("networkId");
 
         ArgumentAcceptingOptionSpec<String> banListOpt =
                 parser.accepts(BAN_LIST, "Nodes to exclude from network connections.")
@@ -847,6 +882,10 @@ public class Config {
             this.ignoreDevMsg = options.valueOf(ignoreDevMsgOpt);
             this.providers = options.valuesOf(providersOpt);
             this.seedNodes = options.valuesOf(seedNodesOpt);
+            this.federationManifests = options.valuesOf(federationManifestsOpt);
+            this.federationTrustStore = options.valueOf(federationTrustStoreOpt);
+            this.federationDisabledNetworks = options.valuesOf(federationDisabledNetworksOpt);
+            this.federationNetwork = options.valueOf(federationNetworkOpt);
             this.banList = options.valuesOf(banListOpt);
             this.useLocalhostForP2P = !this.baseCurrencyNetwork.isMainnet() && options.valueOf(useLocalhostForP2POpt);
             this.maxConnections = options.valueOf(maxConnectionsOpt);

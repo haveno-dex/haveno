@@ -73,6 +73,8 @@ public final class OfferInfoBuilder {
     private String acceptedCountriesString;
     private String city;
     private String customPaymentMethodName;
+    private String networkId;
+    private String networkName;
 
     public OfferInfoBuilder withId(String id) {
         this.id = id;
@@ -281,6 +283,16 @@ public final class OfferInfoBuilder {
 
     public OfferInfoBuilder withCustomPaymentMethodName(String customPaymentMethodName) {
         this.customPaymentMethodName = customPaymentMethodName;
+        return this;
+    }
+
+    public OfferInfoBuilder withNetworkId(String networkId) {
+        this.networkId = networkId;
+        return this;
+    }
+
+    public OfferInfoBuilder withNetworkName(String networkName) {
+        this.networkName = networkName;
         return this;
     }
 
