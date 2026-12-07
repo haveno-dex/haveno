@@ -146,8 +146,7 @@ public class ValidateOffer extends Task<PlaceOfferModel> {
             checkArgument(minVolume.getValue() > 0, "Minimum payment amount must be positive at the current price");
         }
 
-        checkArgument(OfferRestrictions.isValidMarketPriceMargin(offer.getDirection(), offer.getMarketPriceMarginPct()),
-                "Market price margin must be within 100% and keep the price positive but was " + (offer.getMarketPriceMarginPct() * 100) + "%");
+        validateMarketPriceMargin(offer);
 
         checkArgument(offer.getDate().getTime() > 0,
                 "Date must not be 0. date=" + offer.getDate().toString());
@@ -162,6 +161,12 @@ public class ValidateOffer extends Task<PlaceOfferModel> {
                 "maxTradePeriod must be positive. maxTradePeriod=" + offer.getMaxTradePeriod());
         // TODO check upper and lower bounds for fiat
         // TODO check rest of new parameters
+    }
+
+    public static void validateMarketPriceMargin(Offer offer) {
+        double margin = offer.getMarketPriceMarginPct();
+        checkArgument(OfferRestrictions.isValidMarketPriceMargin(offer.getDirection(), margin),
+                "Market price margin must be within 100% and keep the price positive but was " + (margin * 100) + "%");
     }
 
     private static void checkBINotNullOrZero(BigInteger value, String name) {

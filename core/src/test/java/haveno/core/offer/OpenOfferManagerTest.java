@@ -26,6 +26,8 @@ import haveno.core.offer.messages.SignOfferResponse;
 import haveno.core.offer.messages.OfferAvailabilityRequest;
 import haveno.core.offer.placeoffer.PlaceOfferProtocol;
 import haveno.core.payment.payload.PaymentMethod;
+import haveno.core.provider.price.MarketPrice;
+import haveno.core.provider.price.PriceFeedService;
 import haveno.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
 import haveno.core.support.dispute.arbitration.arbitrator.Arbitrator;
 import haveno.core.trade.ArbitratorTrade;
@@ -730,6 +732,46 @@ public class OpenOfferManagerTest {
         manager.editOpenOfferStart(openOffer, () -> secondEditSuccessful.set(true), null);
         assertTrue(secondEditSuccessful.get());
         verify(offerBookService, times(2)).deactivateOffer(any(OfferPayload.class), any(ResultHandler.class), any(ErrorMessageHandler.class));
+    }
+
+    @Test
+    public void testMarketBasedOfferPlacementRequiresCurrentPriceAndValidMargin() throws Exception {
+        XmrWalletService walletService = mock(XmrWalletService.class);
+        PriceFeedService priceFeedService = mock(PriceFeedService.class);
+        long staleTimestamp = System.currentTimeMillis() - MarketPrice.MARKET_PRICE_MAX_AGE_MS;
+        when(priceFeedService.getMarketPrice("USD")).thenReturn(new MarketPrice("USD", 100, staleTimestamp, true));
+        var marketOffer = btcUsdOffer.but(with(OfferMaker.id, "market"), with(OfferMaker.price, 0L), with(OfferMaker.useMarketBasedPrice, true));
+        Offer offer = make(marketOffer);
+        offer.setPriceFeedService(priceFeedService);
+
+        OpenOfferManager originalManager = HavenoUtils.openOfferManager;
+        try {
+            OpenOfferManager manager = createOfferManager(mock(P2PService.class), mock(OfferBookService.class), mock(XmrConnectionService.class), walletService);
+            OpenOffer source = new OpenOffer(make(btcUsdOffer));
+            manager.getObservableList().add(source);
+
+            assertEquals(Offer.PRICE_NOT_AVAILABLE_MSG, placeOfferAndGetError(manager, offer, null));
+            assertEquals(Offer.PRICE_NOT_AVAILABLE_MSG, placeOfferAndGetError(manager, offer, source.getId()));
+
+            Offer invalidOffer = make(marketOffer.but(with(OfferMaker.marketPriceMargin, 1d)));
+            invalidOffer.setPriceFeedService(priceFeedService);
+            assertEquals("Market price margin must be within 100% and keep the price positive but was 100.0%",
+                    placeOfferAndGetError(manager, invalidOffer, source.getId()));
+            assertEquals(List.of(source), manager.getOpenOffers());
+            verify(walletService, never()).cloneAddressEntries(anyString(), anyString());
+
+            when(priceFeedService.getMarketPrice("USD")).thenReturn(new MarketPrice("USD", 100, System.currentTimeMillis(), true));
+            assertNull(placeOfferAndGetError(manager, offer, source.getId()));
+            assertSame(offer, manager.getOpenOffer(offer.getId()).orElseThrow().getOffer());
+        } finally {
+            HavenoUtils.openOfferManager = originalManager;
+        }
+    }
+
+    private String placeOfferAndGetError(OpenOfferManager manager, Offer offer, String sourceOfferId) throws Exception {
+        CompletableFuture<String> errorMessage = new CompletableFuture<>();
+        manager.placeOffer(offer, false, 0, false, false, sourceOfferId, transaction -> errorMessage.complete(null), errorMessage::complete);
+        return errorMessage.get(10, TimeUnit.SECONDS);
     }
 
     @Test
