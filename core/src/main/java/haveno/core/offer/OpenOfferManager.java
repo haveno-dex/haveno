@@ -580,6 +580,17 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 return;
             }
 
+            // check market pricing before scheduling the offer or copying a pending source's funds
+            if (offer.isUseMarketBasedPrice()) {
+                try {
+                    ValidateOffer.validateMarketPriceMargin(offer);
+                    checkNotNull(offer.getPrice(), Offer.PRICE_NOT_AVAILABLE_MSG);
+                } catch (RuntimeException e) {
+                    errorMessageHandler.handleErrorMessage(e.getMessage());
+                    return;
+                }
+            }
+
             // check source offer and clone limit
             OpenOffer sourceOffer = null;
             if (sourceOfferId != null) {
