@@ -761,9 +761,57 @@ public class OpenOfferManagerTest {
             verify(walletService, never()).cloneAddressEntries(anyString(), anyString());
 
             when(priceFeedService.getMarketPrice("USD")).thenReturn(new MarketPrice("USD", 100, System.currentTimeMillis(), true));
+            assertEquals("Source offer not found to clone, offerId=missing.", placeOfferAndGetError(manager, offer, "missing"));
+        } finally {
+            HavenoUtils.openOfferManager = originalManager;
+        }
+    }
+
+    @Test
+    public void testClonedOfferIsValidatedBeforeItIsAdded() throws Exception {
+        persistenceManager = spy(persistenceManager);
+        User user = mock(User.class);
+        AccountAgeWitnessService witnessService = mock(AccountAgeWitnessService.class);
+        XmrWalletService walletService = mock(XmrWalletService.class);
+        PriceFeedService priceFeedService = mock(PriceFeedService.class);
+        when(priceFeedService.getMarketPrice("BTC")).thenReturn(new MarketPrice("BTC", 0.00000001, System.currentTimeMillis(), true));
+        Offer offer = spy(make(btcUsdOffer.but(with(OfferMaker.id, "clone"), with(OfferMaker.amount, 100000000000L), with(OfferMaker.minAmount, 100000000000L),
+                with(OfferMaker.counterCurrencyCode, "BTC"), with(OfferMaker.useMarketBasedPrice, true), with(OfferMaker.price, 0L))));
+        offer.setPriceFeedService(priceFeedService);
+        doReturn(0.15).when(offer).getBuyerSecurityDepositPct();
+        doReturn(0.15).when(offer).getSellerSecurityDepositPct();
+        doReturn(new Date()).when(offer).getDate();
+        doReturn(mock(PubKeyRing.class)).when(offer).getPubKeyRing();
+        doReturn("1").when(offer).getVersionNr();
+        doReturn(1L).when(offer).getMaxTradePeriod();
+        when(user.getPaymentAccount(any())).thenReturn(mock(PaymentAccount.class));
+        when(witnessService.getMyTradeLimit(any(), any(), any(), anyBoolean())).thenReturn(Long.MAX_VALUE);
+
+        TradeManager originalTradeManager = HavenoUtils.tradeManager;
+        OpenOfferManager originalManager = HavenoUtils.openOfferManager;
+        try {
+            HavenoUtils.tradeManager = mock(TradeManager.class);
+            OpenOfferManager manager = new OpenOfferManager(coreContext, null, user, mock(P2PService.class), mock(XmrConnectionService.class), null, walletService, null, mock(OfferBookService.class),
+                    mock(ClosedTradableManager.class), null, null, null, null, null, null, null, persistenceManager, signedOfferPersistenceManager, witnessService);
+            OpenOffer source = new OpenOffer(make(btcUsdOffer));
+            manager.getObservableList().add(source);
+
+            // clone of a pending offer is refused without a max trade limit
+            assertEquals("Failed to validate offer: MaxTradeLimit must be positive. MaxTradeLimit=0", placeOfferAndGetError(manager, offer, source.getId()));
+
+            // the minimum payment must be at least one satoshi at the current price
+            doReturn(offer.getAmount()).when(offer).getMaxTradeLimit();
+            assertEquals("Failed to validate offer: Minimum payment amount must be positive at the current price", placeOfferAndGetError(manager, offer, source.getId()));
+            assertEquals(List.of(source), manager.getOpenOffers());
+            verify(walletService, never()).cloneAddressEntries(anyString(), anyString());
+
+            // valid clone is added
+            when(priceFeedService.getMarketPrice("BTC")).thenReturn(new MarketPrice("BTC", 0.00000010, System.currentTimeMillis(), true));
             assertNull(placeOfferAndGetError(manager, offer, source.getId()));
             assertSame(offer, manager.getOpenOffer(offer.getId()).orElseThrow().getOffer());
+            verify(persistenceManager).requestPersistence();
         } finally {
+            HavenoUtils.tradeManager = originalTradeManager;
             HavenoUtils.openOfferManager = originalManager;
         }
     }

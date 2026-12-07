@@ -609,6 +609,14 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                     errorMessageHandler.handleErrorMessage("Cannot create offer because maximum number of " + Restrictions.getMaxOffersWithSharedFunds() + " cloned offers with shared funds reached.");
                     return;
                 }
+
+                // validate cloned offer, since a clone of a pending offer is added without being processed
+                try {
+                    ValidateOffer.validateOffer(offer, accountAgeWitnessService, user);
+                } catch (Exception e) {
+                    errorMessageHandler.handleErrorMessage("Failed to validate offer: " + e.getMessage());
+                    return;
+                }
             }
 
             // create open offer
@@ -649,6 +657,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             // done if source offer is pending
             if (sourceOffer != null && sourceOffer.isPending()) {
+                requestPersistence();
                 resultHandler.handleResult(null);
                 return;
             }
