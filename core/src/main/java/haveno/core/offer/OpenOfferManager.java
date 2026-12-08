@@ -1008,8 +1008,14 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                             resultHandler.handleResult();
                         }, (errorMsg) -> {
                             offersToBeEdited.remove(openOffer.getId());
+
+                            // the edit is saved if the offer only waits for a current price to be posted
+                            boolean saved = String.valueOf(errorMsg).contains(Offer.PRICE_NOT_AVAILABLE_MSG) &&
+                                    getOpenOffer(openOffer.getId()).orElse(null) == editedOpenOffer && !editedOpenOffer.isCanceled();
+                            if (saved) requestPersistence();
                             latch.countDown();
-                            errorMessageHandler.handleErrorMessage(errorMsg);
+                            if (saved) resultHandler.handleResult();
+                            else errorMessageHandler.handleErrorMessage(errorMsg);
                         });
                         HavenoUtils.awaitLatch(latch);
                     }

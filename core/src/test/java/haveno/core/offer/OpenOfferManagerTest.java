@@ -2140,6 +2140,81 @@ public class OpenOfferManagerTest {
     }
 
     @Test
+    public void testEditPublishSavesEditOfOfferWaitingForCurrentPrice() throws Exception {
+        assertEditPublishWithUnavailablePrice(0, false);
+    }
+
+    @Test
+    public void testEditPublishRejectsOfferCanceledWhileWaitingForPrice() throws Exception {
+        assertEditPublishWithUnavailablePrice(0, true);
+    }
+
+    @Test
+    public void testEditPublishRejectsInvalidMarginEvenWithoutPrice() throws Exception {
+        assertEditPublishWithUnavailablePrice(1, false);
+    }
+
+    private void assertEditPublishWithUnavailablePrice(double margin, boolean cancelDuringPriceCheck) throws Exception {
+        persistenceManager = spy(persistenceManager);
+        User user = mock(User.class);
+        AccountAgeWitnessService witnessService = mock(AccountAgeWitnessService.class);
+        XmrWalletService walletService = mock(XmrWalletService.class);
+        PriceFeedService priceFeedService = mock(PriceFeedService.class);
+        when(user.getPaymentAccount(any())).thenReturn(mock(PaymentAccount.class));
+        when(witnessService.getMyTradeLimit(any(), any(), any(), anyBoolean())).thenReturn(Long.MAX_VALUE);
+        when(walletService.getWalletLock()).thenReturn(new Object());
+        TradeManager originalTradeManager = HavenoUtils.tradeManager;
+        OpenOfferManager originalOpenOfferManager = HavenoUtils.openOfferManager;
+        XmrWalletService originalWalletService = HavenoUtils.xmrWalletService;
+        try {
+            HavenoUtils.tradeManager = mock(TradeManager.class);
+            HavenoUtils.xmrWalletService = walletService;
+            OpenOfferManager manager = new OpenOfferManager(coreContext, null, user, mock(P2PService.class), mock(XmrConnectionService.class), null, walletService, null, mock(OfferBookService.class),
+                    mock(ClosedTradableManager.class), null, null, null, null, null, null, null, persistenceManager, signedOfferPersistenceManager, witnessService);
+            OpenOffer openOffer = new OpenOffer(make(btcUsdOffer));
+            openOffer.setState(OpenOffer.State.DEACTIVATED);
+            openOffer.setReserveTxHash("reserve");
+            manager.getObservableList().add(openOffer);
+            when(priceFeedService.getMarketPrice("USD")).thenAnswer(invocation -> {
+                // cancellation claims the edited offer before removing it from the list
+                if (cancelDuringPriceCheck) manager.getOpenOffer(openOffer.getId()).orElseThrow().setState(OpenOffer.State.CANCELED);
+                return new MarketPrice("USD", 100, System.currentTimeMillis() - MarketPrice.MARKET_PRICE_MAX_AGE_MS, true);
+            });
+            Offer editedOffer = spy(make(btcUsdOffer.but(with(OfferMaker.amount, 100000000000L), with(OfferMaker.minAmount, 100000000000L),
+                    with(OfferMaker.price, 0L), with(OfferMaker.useMarketBasedPrice, true), with(OfferMaker.marketPriceMargin, margin))));
+            editedOffer.setPriceFeedService(priceFeedService);
+            doReturn(BigInteger.valueOf(100000000000L)).when(editedOffer).getMaxTradeLimit();
+            doReturn(0.15).when(editedOffer).getBuyerSecurityDepositPct();
+            doReturn(0.15).when(editedOffer).getSellerSecurityDepositPct();
+            doReturn(new Date()).when(editedOffer).getDate();
+            doReturn(mock(PubKeyRing.class)).when(editedOffer).getPubKeyRing();
+            doReturn("1").when(editedOffer).getVersionNr();
+            doReturn(1L).when(editedOffer).getMaxTradePeriod();
+            manager.editOpenOfferStart(openOffer, () -> {}, null);
+            CompletableFuture<String> error = new CompletableFuture<>();
+
+            manager.editOpenOfferPublish(editedOffer, 0, OpenOffer.State.DEACTIVATED, () -> error.complete(null), error::complete);
+
+            String errorMessage = error.get(10, TimeUnit.SECONDS);
+            if (cancelDuringPriceCheck) {
+                assertTrue(String.valueOf(errorMessage).contains(Offer.PRICE_NOT_AVAILABLE_MSG));
+                assertTrue(manager.getOpenOffers().get(0).isCanceled());
+            } else if (margin == 0) {
+                assertNull(errorMessage);
+                assertSame(editedOffer, manager.getOpenOffers().get(0).getOffer());
+                verify(persistenceManager).requestPersistence();
+            } else {
+                assertTrue(errorMessage.contains("Market price margin must be within 100%"));
+                assertTrue(manager.getOpenOffers().isEmpty()); // an invalid offer is canceled
+            }
+        } finally {
+            HavenoUtils.tradeManager = originalTradeManager;
+            HavenoUtils.openOfferManager = originalOpenOfferManager;
+            HavenoUtils.xmrWalletService = originalWalletService;
+        }
+    }
+
+    @Test
     public void testEditPublishDoesNotRestoreRemovedOffer() throws Exception {
         assertEditPublishRejectsCanceledOffer(true);
     }
