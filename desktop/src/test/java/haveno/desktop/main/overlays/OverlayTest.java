@@ -4430,6 +4430,34 @@ public class OverlayTest {
         }
 
         @Test
+        void closedDisputesAlertOnlyForUnreadChat() {
+            notificationCenter.onAllServicesAndViewsInitialized();
+            for (boolean agent : List.of(false, true)) {
+                Dispute dispute = addDispute(addTrade(true), agent);
+                ChatMessage system = supportMessage(dispute, !agent);
+                system.setSystemMessage(true);
+                dispute.getChatMessages().addAll(system, supportMessage(dispute, !agent));
+                assertEquals(1, dispute.getBadgeCountProperty().get());
+
+                dispute.setIsClosed();
+                assertEquals(0, dispute.unreadMessageCount(agent));
+                assertEquals(0, dispute.getBadgeCountProperty().get());
+                dispute.reOpen();
+                assertEquals(1, dispute.getBadgeCountProperty().get());
+
+                dispute.getChatMessages().add(supportMessage(dispute, agent));
+                dispute.setIsClosed();
+                assertEquals(1, dispute.unreadMessageCount(agent));
+                assertEquals(1, dispute.getBadgeCountProperty().get());
+                dispute.setChatMessagesSeen(agent);
+                assertEquals(0, dispute.getBadgeCountProperty().get());
+
+                dispute.getChatMessages().add(supportMessage(dispute, agent));
+                assertEquals(1, dispute.getBadgeCountProperty().get());
+            }
+        }
+
+        @Test
         void newTradeLightsPortfolioWithoutChatAndDoesNotRepeatAtConfirmation() {
             notificationCenter.onAllServicesAndViewsInitialized();
             Trade trade = addTrade(true);
