@@ -17,11 +17,14 @@
 
 package haveno.core.support.dispute;
 
+import haveno.common.persistence.PersistenceManager;
 import haveno.core.support.SupportType;
+import haveno.core.support.dispute.arbitration.ArbitrationDisputeListService;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.mockito.Mockito.mock;
 
 public class DisputeEqualityTest {
 
@@ -45,5 +48,21 @@ public class DisputeEqualityTest {
         Dispute a = dispute("trade-1", 0);
         assertNotEquals(a, dispute("trade-1", 1), "different traderId must not be equal");
         assertNotEquals(a, dispute("trade-2", 0), "different tradeId must not be equal");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void removingOneTradersDisputeClearsOnlyItsAlert() {
+        DisputeListService<?> service = new ArbitrationDisputeListService(mock(PersistenceManager.class));
+        Dispute peer = dispute("trade-1", 1);
+        service.getDisputeList().add(dispute("trade-1", 0));
+        service.onAllServicesInitialized();
+        service.getDisputeList().add(peer);
+        assertEquals(2, service.getNumOpenDisputes().get());
+
+        service.getDisputeList().remove(dispute("trade-1", 0));
+        assertEquals(1, service.getNumOpenDisputes().get());
+        peer.setDisputeSeen(true);
+        assertEquals(0, service.getNumOpenDisputes().get());
     }
 }

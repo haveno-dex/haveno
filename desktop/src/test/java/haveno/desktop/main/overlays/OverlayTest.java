@@ -3845,6 +3845,26 @@ public class OverlayTest {
         }
 
         @Test
+        void countsEachTradeWithAnUnseenUpdateOrUnreadChatOnce() {
+            Trade maker = addTrade(true);
+            Trade taker = addTrade(false);
+            addTrade(true);
+            setPhase(maker, Trade.Phase.DEPOSITS_PUBLISHED);
+            taker.getChatMessages().add(message(taker, true));
+            notificationCenter.onAllServicesAndViewsInitialized();
+            assertEquals(2, notificationCenter.unreadTradeCountProperty().get());
+
+            maker.getChatMessages().add(message(maker, true));
+            assertEquals(2, notificationCenter.unreadTradeCountProperty().get());
+            viewTrade(maker);
+            assertEquals(2, notificationCenter.unreadTradeCountProperty().get());
+            markRead(maker);
+            assertEquals(1, notificationCenter.unreadTradeCountProperty().get());
+            markRead(taker);
+            assertEquals(0, notificationCenter.unreadTradeCountProperty().get());
+        }
+
+        @Test
         void ignoresOutgoingDisplayedSystemAndArbitratorMessages() {
             for (boolean maker : List.of(true, false)) {
                 Trade trade = addTrade(maker);
