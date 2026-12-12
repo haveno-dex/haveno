@@ -284,7 +284,10 @@ public class PortfolioView extends ActivatableView<VBox, Void> {
         }
         navigation.addListener(navigationListener);
 
-        if (tabPane.getSelectionModel().getSelectedItem() == openOffersTab)
+        // trades with unseen updates take precedence over the selected tab
+        if (notificationCenter.unreadPortfolioProperty().get())
+            navigation.navigateTo(MainView.class, PortfolioView.class, PendingTradesView.class);
+        else if (tabPane.getSelectionModel().getSelectedItem() == openOffersTab)
             navigation.navigateTo(MainView.class, PortfolioView.class, OpenOffersView.class);
         else if (tabPane.getSelectionModel().getSelectedItem() == pendingTradesTab)
             navigation.navigateTo(MainView.class, PortfolioView.class, PendingTradesView.class);
