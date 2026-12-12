@@ -65,6 +65,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 import javafx.beans.binding.Bindings;
 import javafx.beans.binding.BooleanBinding;
 import javafx.beans.property.ReadOnlyBooleanProperty;
@@ -78,6 +79,7 @@ import javafx.collections.ListChangeListener;
 import javafx.collections.MapChangeListener;
 import javafx.collections.ObservableList;
 import javafx.collections.ObservableMap;
+import javafx.collections.ObservableSet;
 import javafx.scene.Scene;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseEvent;
@@ -131,6 +133,8 @@ public class NotificationCenter {
     private final Set<String> notifiedChatMessages = new HashSet<>();
     private final ListChangeListener<ChatMessage> chatMessagesListener = change -> UserThread.execute(this::refreshChatState);
     private final ReadOnlyBooleanWrapper unreadTradeChat = new ReadOnlyBooleanWrapper();
+    private final ObservableSet<String> unreadChatTradeIds = FXCollections.observableSet();
+    private final ReadOnlyLongWrapper unreadTradeCount = new ReadOnlyLongWrapper();
     private Window mainWindow;
     @Nullable
     private String viewedTradeId;
@@ -154,6 +158,9 @@ public class NotificationCenter {
         this.navigation = navigation;
         this.preferences = preferences;
         unreadPortfolio.bind(unreadTradeChat.or(Bindings.isNotEmpty(unseenTradeUpdates)));
+        // a trade with both an unseen update and unread chat counts once
+        unreadTradeCount.bind(Bindings.createLongBinding(() -> Stream.concat(unseenTradeUpdates.keySet().stream(),
+                unreadChatTradeIds.stream()).distinct().count(), unseenTradeUpdates, unreadChatTradeIds));
 
         EasyBind.subscribe(preferences.getUseAnimationsProperty(), useAnimations -> NotificationCenter.useAnimations = useAnimations);
     }
@@ -255,6 +262,10 @@ public class NotificationCenter {
         return openTradeCount.getReadOnlyProperty();
     }
 
+    public ReadOnlyLongProperty unreadTradeCountProperty() {
+        return unreadTradeCount.getReadOnlyProperty();
+    }
+
     public BooleanBinding unseenTradeUpdateProperty(String tradeId) {
         return Bindings.createBooleanBinding(() -> unseenTradeUpdates.containsKey(tradeId), unseenTradeUpdates);
     }
@@ -326,10 +337,10 @@ public class NotificationCenter {
 
     private void refreshChatState() {
         Set<ObservableList<ChatMessage>> currentChats = Collections.newSetFromMap(new IdentityHashMap<>());
-        boolean hasUnreadTradeChat = false;
+        Set<String> unreadChats = new HashSet<>();
         for (Trade trade : snapshot(tradeManager.getObservableList())) {
             observeChat(trade.getChatMessages(), currentChats);
-            if (hasUnreadChat(trade)) hasUnreadTradeChat = true;
+            if (hasUnreadChat(trade)) unreadChats.add(trade.getId());
         }
         for (DisputeManager<? extends DisputeList<Dispute>> manager : getDisputeManagers()) {
             for (Dispute dispute : snapshot(manager.getDisputesAsObservableList())) {
@@ -348,7 +359,9 @@ public class NotificationCenter {
         new ArrayList<>(chatNotifications.keySet()).stream()
                 .filter(messages -> !currentChats.contains(messages))
                 .forEach(this::dismissChatNotification);
-        unreadTradeChat.set(hasUnreadTradeChat);
+        unreadChatTradeIds.retainAll(unreadChats);
+        unreadChatTradeIds.addAll(unreadChats);
+        unreadTradeChat.set(!unreadChats.isEmpty());
     }
 
     private void dismissChatNotification(ObservableList<ChatMessage> messages) {

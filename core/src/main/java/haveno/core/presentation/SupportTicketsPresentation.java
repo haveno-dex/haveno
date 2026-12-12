@@ -22,14 +22,14 @@ import haveno.core.support.dispute.arbitration.ArbitrationManager;
 import haveno.core.support.dispute.mediation.MediationManager;
 import haveno.core.support.dispute.refund.RefundManager;
 import javafx.beans.property.BooleanProperty;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.SimpleBooleanProperty;
-import javafx.beans.property.SimpleStringProperty;
-import javafx.beans.property.StringProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import lombok.Getter;
 
 public class SupportTicketsPresentation {
     @Getter
-    private final StringProperty numOpenSupportTickets = new SimpleStringProperty();
+    private final IntegerProperty numOpenSupportTickets = new SimpleIntegerProperty();
     @Getter
     private final BooleanProperty showOpenSupportTicketsNotification = new SimpleBooleanProperty();
 
@@ -58,7 +58,7 @@ public class SupportTicketsPresentation {
                 mediationManager.getNumOpenDisputes().get() +
                 refundManager.getNumOpenDisputes().get();
 
-        numOpenSupportTickets.set(String.valueOf(supportTickets));
+        numOpenSupportTickets.set(supportTickets);
         showOpenSupportTicketsNotification.set(supportTickets > 0);
     }
 }

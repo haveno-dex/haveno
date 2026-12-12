@@ -681,6 +681,14 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
         return notificationCenter.openTradeCountProperty();
     }
 
+    ReadOnlyLongProperty getUnreadTradeCount() {
+        return notificationCenter.unreadTradeCountProperty();
+    }
+
+    IntegerProperty getNumOpenSupportTickets() {
+        return supportTicketsPresentation.getNumOpenSupportTickets();
+    }
+
     StringProperty getAvailableBalance() {
         return balancePresentation.getAvailableBalance();
     }

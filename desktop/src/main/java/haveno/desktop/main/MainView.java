@@ -62,6 +62,7 @@ import haveno.desktop.util.Accessibility;
 import haveno.desktop.util.DisplayUtils;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Transitions;
+import java.awt.Taskbar;
 import java.math.BigInteger;
 import java.util.Date;
 import java.util.function.Consumer;
@@ -213,6 +214,8 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         StackPane supportButtonWithDot = createNotificationButton(supportButton, model.getShowOpenSupportTicketsNotification(),
                 Res.get("notification.chat.unreadSupportTickets"), null);
         JFXBadge settingsButtonWithBadge = new JFXBadge(settingsButton);
+        model.getUnreadTradeCount().addListener((observable, oldValue, newValue) -> updateDockBadge());
+        model.getNumOpenSupportTickets().addListener((observable, oldValue, newValue) -> updateDockBadge());
 
         root.sceneProperty().addListener((observable, oldValue, newValue) -> {
             if (newValue != null) {
@@ -1010,6 +1013,13 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         });
         updateHelp.run();
         return container;
+    }
+
+    // shows the number of trades and support tickets with unread activity on the macOS dock icon
+    private void updateDockBadge() {
+        if (!Utilities.isOSX() || !Taskbar.isTaskbarSupported()) return;
+        long unread = model.getUnreadTradeCount().get() + model.getNumOpenSupportTickets().get();
+        Taskbar.getTaskbar().setIconBadge(unread > 0 ? DisplayUtils.formatBadgeCount(unread) : null);
     }
 
     private void setupBadge(JFXBadge buttonWithBadge, StringProperty badgeNumber, BooleanProperty badgeEnabled) {

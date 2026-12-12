@@ -24,10 +24,10 @@ import haveno.core.trade.Contract;
 import haveno.network.p2p.NodeAddress;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.SimpleIntegerProperty;
+import javafx.beans.value.ChangeListener;
 import javafx.collections.ObservableList;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
-import org.fxmisc.easybind.EasyBind;
 
 import javax.annotation.Nullable;
 import java.util.List;
@@ -44,6 +44,7 @@ public abstract class DisputeListService<T extends DisputeList<Dispute>> impleme
     private final T disputeList;
     @Getter
     private final IntegerProperty numOpenDisputes = new SimpleIntegerProperty();
+    private final ChangeListener<Number> badgeCountListener = (observable, oldValue, newValue) -> updateNumOpenDisputes();
     @Getter
     private final Set<String> disputedTradeIds = ConcurrentHashMap.newKeySet(); // accessed from the init, user, and ui threads
 
@@ -149,6 +150,7 @@ public abstract class DisputeListService<T extends DisputeList<Dispute>> impleme
         if (removedList != null) {
             synchronized (removedList) {
                 removedList.forEach(dispute -> {
+                    dispute.getBadgeCountProperty().removeListener(badgeCountListener);
                     // keep the trade id if another dispute for the trade remains, e.g. the peer's dispute
                     if (disputeList.getList().stream().noneMatch(e -> e.getTradeId().equals(dispute.getTradeId()))) disputedTradeIds.remove(dispute.getTradeId());
                 });
@@ -156,19 +158,19 @@ public abstract class DisputeListService<T extends DisputeList<Dispute>> impleme
         }
         synchronized (addedList) {
             addedList.forEach(dispute -> {
-                // for each dispute added, keep track of its "BadgeCountProperty"
-                EasyBind.subscribe(dispute.getBadgeCountProperty(),
-                        isAlerting -> {
-                            // We get the event before the list gets updated, so we execute on next frame
-                            synchronized (disputeList.getObservableList()) {
-                                int numAlerts = (int) disputeList.getList().stream()
-                                        .mapToLong(x -> x.getBadgeCountProperty().getValue())
-                                        .sum();
-                                UserThread.execute(() -> numOpenDisputes.set(numAlerts));
-                            }
-                        });
+                dispute.getBadgeCountProperty().addListener(badgeCountListener);
                 disputedTradeIds.add(dispute.getTradeId());
             });
+        }
+        updateNumOpenDisputes();
+    }
+
+    private void updateNumOpenDisputes() {
+        synchronized (disputeList.getObservableList()) {
+            int numAlerts = disputeList.getList().stream()
+                    .mapToInt(dispute -> dispute.getBadgeCountProperty().get())
+                    .sum();
+            UserThread.execute(() -> numOpenDisputes.set(numAlerts));
         }
     }
 
