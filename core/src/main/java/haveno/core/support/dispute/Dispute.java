@@ -157,6 +157,7 @@ public final class Dispute implements NetworkPayload, PersistablePayload {
 
     private transient final BooleanProperty isClosedProperty = new SimpleBooleanProperty();
     private transient final IntegerProperty badgeCountProperty = new SimpleIntegerProperty();
+    private transient boolean alertSenderFlag = true; // sender flag of the last alert refresh
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -307,19 +308,19 @@ public final class Dispute implements NetworkPayload, PersistablePayload {
             dispute.setDonationAddressOfDelayedPayoutTx(donationAddressOfDelayedPayoutTx);
         }
 
-        if (Dispute.State.fromProto(proto.getState()) == State.NEEDS_UPGRADE) {
+        dispute.disputeState = State.fromProto(proto.getState());
+        if (dispute.disputeState == State.NEEDS_UPGRADE) {
             // old disputes did not have a state field, so choose an appropriate state:
-            dispute.setState(proto.getIsClosed() ? State.CLOSED : State.OPEN);
-            if (dispute.getDisputeState() == State.CLOSED) {
+            dispute.disputeState = proto.getIsClosed() ? State.CLOSED : State.OPEN;
+            if (dispute.isClosed()) {
                 // mark chat messages as read for pre-existing CLOSED disputes
                 // otherwise at upgrade, all old disputes would have 1 unread chat message
                 // because currently when a dispute is closed, the last chat message is not marked read
                 dispute.getChatMessages().forEach(m -> m.setWasDisplayed(true));
             }
-        } else {
-            dispute.setState(Dispute.State.fromProto(proto.getState()));
         }
 
+        dispute.isClosedProperty.set(dispute.isClosed());
         dispute.refreshAlertLevel(true);
         return dispute;
     }
@@ -392,7 +393,10 @@ public final class Dispute implements NetworkPayload, PersistablePayload {
 
     public void setState(Dispute.State disputeState) {
         this.disputeState = disputeState;
-        UserThread.execute(() -> this.isClosedProperty.set(disputeState == State.CLOSED));
+        UserThread.execute(() -> {
+            this.isClosedProperty.set(disputeState == State.CLOSED);
+            refreshAlertLevel(alertSenderFlag);
+        });
     }
 
     public void setDisputeResult(DisputeResult disputeResult) {
@@ -452,6 +456,7 @@ public final class Dispute implements NetworkPayload, PersistablePayload {
     }
 
     public void refreshAlertLevel(boolean senderFlag) {
+        alertSenderFlag = senderFlag;
         // if the dispute is "new" that is 1 alert that has to be propagated upstream
         // or if there are unread messages that is 1 alert that has to be propagated upstream
         int count;
@@ -462,8 +467,9 @@ public final class Dispute implements NetworkPayload, PersistablePayload {
         badgeCountProperty.setValue(count);
     }
 
+    // system messages need no attention once the dispute is closed
     public long unreadMessageCount(boolean senderFlag) {
-        return unreadMessageCount(senderFlag, true);
+        return unreadMessageCount(senderFlag, !isClosed());
     }
 
     public long unreadMessageCount(boolean senderFlag, boolean includeSystemMessages) {
