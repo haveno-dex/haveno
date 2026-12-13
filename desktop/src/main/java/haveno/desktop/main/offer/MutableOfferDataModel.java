@@ -264,7 +264,7 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
         } else if (CurrencyUtil.isCryptoCurrency(tradeCurrency.getCode())) {
             return paymentAccounts.stream().filter(paymentAccount1 -> paymentAccount1.isCryptoCurrency()).findAny();
         } else {
-            return paymentAccounts.stream().filter(paymentAccount1 -> paymentAccount1.getTradeCurrency().isPresent()).findAny();
+            return paymentAccounts.stream().filter(paymentAccount1 -> paymentAccount1.getTradeCurrencies().stream().anyMatch(currency -> CurrencyUtil.isTraditionalNonFiatCurrency(currency.getCode()))).findAny();
         }
     }
 

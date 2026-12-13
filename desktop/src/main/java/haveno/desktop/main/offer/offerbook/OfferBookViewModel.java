@@ -580,7 +580,8 @@ abstract class OfferBookViewModel extends ActivatableViewModel {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     boolean hasPaymentAccountForCurrency() {
-        if (showAllTradeCurrenciesProperty.get()) {
+        // with no account in the selected currency, any account of the tab's kind is used
+        if (showAllTradeCurrenciesProperty.get() || !hasPaymentAccountForCurrency(selectedTradeCurrency)) {
             if (this instanceof CryptoOfferBookViewModel) {
                 return user.hasCryptoPaymentAccount();
             } else if (this instanceof FiatOfferBookViewModel) {
