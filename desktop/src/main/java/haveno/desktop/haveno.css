@@ -3091,8 +3091,11 @@ textfield */
     -fx-translate-x: 15;
 }
 
+/* the skin scales this line by the tab width, so only 1px of it is painted; pixel snapping can lay it out wider */
 .jfx-tab-pane .headers-region .tab-selected-line {
-    -fx-background-color: -fx-accent;
+    -fx-background-color: transparent;
+    -fx-border-color: -fx-accent;
+    -fx-border-width: 0 0 0 1;
     -fx-pref-height: 1;
 }
 
