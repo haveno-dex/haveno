@@ -634,6 +634,7 @@ message OfferInfo {
     string city = 37;
     bool require_signed_taker = 38;
     string custom_payment_method_name = 39;
+    string offer_payload_hash = 40; // hex, set for a peer's offer, changes when the offer is edited
 }
 
 message AvailabilityResultWithDescription {
@@ -856,6 +857,7 @@ message TakeOfferRequest {
     string payment_account_id = 2;
     uint64 amount = 3 [jstype = JS_STRING];
     string challenge = 4;
+    string offer_payload_hash = 5; // optional, takes the offer only as listed with this hash
 }
 
 message TakeOfferReply {

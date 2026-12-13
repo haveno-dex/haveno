@@ -73,6 +73,7 @@ public final class OfferInfoBuilder {
     private String acceptedCountriesString;
     private String city;
     private String customPaymentMethodName;
+    private String offerPayloadHash;
 
     public OfferInfoBuilder withId(String id) {
         this.id = id;
@@ -281,6 +282,11 @@ public final class OfferInfoBuilder {
 
     public OfferInfoBuilder withCustomPaymentMethodName(String customPaymentMethodName) {
         this.customPaymentMethodName = customPaymentMethodName;
+        return this;
+    }
+
+    public OfferInfoBuilder withOfferPayloadHash(String offerPayloadHash) {
+        this.offerPayloadHash = offerPayloadHash;
         return this;
     }
 

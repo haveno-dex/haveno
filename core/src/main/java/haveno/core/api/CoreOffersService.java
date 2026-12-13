@@ -42,6 +42,7 @@ import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import static haveno.common.util.MathUtils.roundDoubleToLong;
 import static haveno.common.util.MathUtils.scaleUpByPowerOf10;
+import haveno.common.util.Utilities;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.monetary.CryptoMoney;
 import haveno.core.monetary.Price;
@@ -164,6 +165,15 @@ public class CoreOffersService {
                 .filter(o -> o.getId().equals(id))
                 .findAny().orElseThrow(() ->
                         new IllegalStateException(format("offer with id '%s' not found", id)));
+    }
+
+    // an edit keeps the id of an offer, so a payload hash names the offer as it was listed
+    Offer getOffer(String id, String payloadHash) {
+        Offer offer = getOffer(id);
+        if (!payloadHash.isEmpty() && !payloadHash.equalsIgnoreCase(Utilities.encodeToHex(offer.getOfferPayloadHash()))) {
+            throw new IllegalStateException(format("offer with id '%s' and payload hash '%s' not found", id, payloadHash));
+        }
+        return offer;
     }
 
     List<OpenOffer> getMyOffers() {

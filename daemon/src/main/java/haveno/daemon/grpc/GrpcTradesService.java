@@ -145,6 +145,7 @@ class GrpcTradesService extends TradesImplBase {
         GrpcErrorMessageHandler errorMessageHandler = new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(), responseObserver, exceptionHandler, log);
         try {
             coreApi.takeOffer(req.getOfferId(),
+                    req.getOfferPayloadHash(),
                     req.getPaymentAccountId(),
                     req.getAmount(),
                     req.getChallenge(),
