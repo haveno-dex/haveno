@@ -1133,7 +1133,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                     try {
 
                         // check that offer is not already used in an open, closed, or failed trade
-                        checkArgument(!wasOfferAlreadyUsedInTrade(offer.getId()));
+                        checkArgument(!wasOfferAlreadyUsedInTrade(offer.getId()), "Cannot take offer because it was already used in a trade");
 
                         // check that trade is not already open
                         Optional<Trade> tradeOptional = getOpenTrade(offer.getId());
