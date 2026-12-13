@@ -65,9 +65,26 @@
     -fx-background-color: derive(-bs-color-gray-2, -10%);
 }
 
-/* left and bottom padding keep the card's shadow inside the scroll pane's viewport */
+/* side and bottom padding keep the card's shadow in the viewport, 12 is whole pixels at 125% and 175% */
 .trade-detail-view {
-    -fx-padding: 18 16 15 10;
+    -fx-padding: 18 12 15 12;
+}
+/* the vertical bar lies over that padding: its lane is one device pixel, the least a scroll pane reserves
+   (a width of zero restores the default), and the thumb and track are drawn and picked beside it */
+#scrollView > .scroll-bar:vertical {
+    -fx-pref-width: 0.01;
+}
+#scrollView > .scroll-bar:vertical .thumb {
+    -fx-background-insets: 0 1 0 -6;
+    /* keep the thumb draggable across the full width of the track */
+    -fx-border-color: transparent;
+    -fx-border-insets: 0 0 0 -9;
+}
+#scrollView > .scroll-bar:vertical .track,
+#scrollView > .scroll-bar:vertical .track-background {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0 0 0 -9;
+    -fx-border-color: transparent;
 }
 .trade-detail-view .trade-summary {
     -fx-padding: 0 4 2 4;
