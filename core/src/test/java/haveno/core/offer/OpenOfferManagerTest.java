@@ -401,7 +401,8 @@ public class OpenOfferManagerTest {
     }
 
     private OfferPayload bookOffer(String id, PubKeyRing owner, Arbitrator arbitrator, PrivateKey signer, long date) {
-        OfferPayload template = make(btcUsdOffer.but(with(OfferMaker.id, id), with(OfferMaker.pubKeyRing, owner))).getOfferPayload();
+        OfferPayload template = make(btcUsdOffer.but(with(OfferMaker.id, id), with(OfferMaker.pubKeyRing, owner),
+                with(OfferMaker.amount, 100000000000L), with(OfferMaker.minAmount, 100000000000L))).getOfferPayload();
         OfferPayload payload = OfferPayload.fromProto(template.toProtoMessage().getOfferPayload().toBuilder()
                 .setOwnerNodeAddress(new NodeAddress("a".repeat(56) + ".onion:9999").toProtoMessage()).setDate(date).build());
         payload.setArbitratorSigner(arbitrator.getNodeAddress());
@@ -2024,7 +2025,10 @@ public class OpenOfferManagerTest {
             when(payload.getDirection()).thenReturn(OfferDirection.BUY);
             when(payload.getPrice()).thenReturn(100000L);
             when(payload.getAmount()).thenReturn(1000000000000L);
+            when(payload.getMinAmount()).thenReturn(1000000000000L);
+            when(payload.getBaseCurrencyCode()).thenReturn("XMR");
             when(payload.getCounterCurrencyCode()).thenReturn("USD");
+            when(payload.getPaymentMethodId()).thenReturn(PaymentMethod.SEPA_ID);
             when(payload.getMakerFeePct()).thenReturn(HavenoUtils.getMakerFeePct("USD", false));
             when(payload.getTakerFeePct()).thenReturn(HavenoUtils.getTakerFeePct("USD", false));
             when(payload.getPenaltyFeePct()).thenReturn(HavenoUtils.PENALTY_FEE_PCT);

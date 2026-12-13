@@ -2045,6 +2045,13 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 return;
             }
 
+            // verify amounts, which must give a positive volume at a fixed price
+            if (!OfferRestrictions.hasValidAmounts(request.getOfferPayload())) {
+                errorMessage = "Amounts are out of range or give no volume for offer " + request.offerId;
+                log.warn(errorMessage);
+                return;
+            }
+
             // verify maker and taker fees
             boolean hasBuyerAsTakerWithoutDeposit = offer.hasBuyerAsTakerWithoutDeposit();
             if (hasBuyerAsTakerWithoutDeposit) {
