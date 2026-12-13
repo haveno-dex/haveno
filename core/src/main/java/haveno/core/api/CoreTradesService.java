@@ -39,7 +39,6 @@ import com.google.inject.Singleton;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.core.offer.Offer;
-import haveno.core.offer.OfferDirection;
 import haveno.core.offer.OfferUtil;
 import haveno.core.offer.takeoffer.TakeOfferModel;
 import haveno.core.payment.PaymentAccountUtil;
@@ -48,6 +47,7 @@ import haveno.core.support.messages.ChatMessage;
 import haveno.core.support.traderchat.TradeChatSession;
 import haveno.core.support.traderchat.TraderChatManager;
 import haveno.core.trade.ClosedTradableManager;
+import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.TradeManager;
 import haveno.core.trade.TradeUtil;
@@ -132,10 +132,13 @@ class CoreTradesService {
             if (tradeAmount.compareTo(offer.getAmount()) > 0) throw new RuntimeException("Trade amount exceeds offer amount");
             if (tradeAmount.compareTo(offer.getMinAmount()) < 0) throw new RuntimeException("Trade amount is less than minimum offer amount");
 
-            // apply rounding (based on TakeOfferViewModel)
+            // validate the taker's trade limit
             String currencyCode = offer.getCounterCurrencyCode();
-            OfferDirection direction = offer.getOfferPayload().getDirection();
-            BigInteger maxAmount = offer.getAmount().min(offerUtil.getMaxTradeLimit(paymentAccount, currencyCode, direction, offer.hasBuyerAsTakerWithoutDeposit()));
+            BigInteger tradeLimit = offerUtil.getMaxTradeLimit(paymentAccount, currencyCode, offer.getMirroredDirection(), offer.hasBuyerAsTakerWithoutDeposit());
+            if (tradeAmount.compareTo(tradeLimit) > 0) throw new RuntimeException("Trade amount exceeds trade limit of " + HavenoUtils.formatXmr(tradeLimit, true) + " for payment account " + paymentAccountId);
+
+            // apply rounding (based on TakeOfferViewModel)
+            BigInteger maxAmount = offer.getAmount().min(tradeLimit);
             if (offer.getPrice() != null) {
                 if (PaymentMethod.isRoundedForAtmCash(paymentAccount.getPaymentMethod().getId())) {
                     tradeAmount = CoinUtil.getRoundedAtmCashAmount(tradeAmount, offer.getPrice(), offer.getMinAmount(), maxAmount);
