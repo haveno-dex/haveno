@@ -2430,6 +2430,10 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 !accountAgeWitnessService.isPeersSignedWitness(tradeRequest.getAccountAgeWitnessHash(), takerSignaturePubKey))) {
             return AvailabilityResult.UNSIGNED_TAKER_ACCOUNT;
         }
+        if (!accountAgeWitnessService.verifyTakersTradeAmount(offer, BigInteger.valueOf(tradeRequest.getTradeAmount()),
+                takerSignaturePubKey, tradeRequest.getAccountAgeWitnessHash())) {
+            return AvailabilityResult.MAKER_DENIED_TAKER;
+        }
         return null; // TODO (woodser): verify taker like ApplyFilter and VerifyPeersAccountAgeWitness
     }
 
