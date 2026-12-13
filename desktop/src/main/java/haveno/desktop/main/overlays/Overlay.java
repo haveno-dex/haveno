@@ -100,9 +100,13 @@ import org.apache.commons.lang3.StringUtils;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -165,6 +169,9 @@ public abstract class Overlay<T extends Overlay<T>> {
     private final static double CARD_INSET = 44; // shadow margin around the card, matching .popup-bg -fx-background-insets
     private final static double CAP_MARGIN = 15; // band of the app left visible around capped popups
     private final static Color COVER_COLOR = Color.rgb(0, 0, 0, 0.4); // dims a popup beneath a nested prompt
+    private final static Pattern HYPERLINK_PATTERN = Pattern.compile("\\[HYPERLINK:(https?://[^\\s\\]]+)\\]");
+    private static ResourceBundle resourceBundleOfLinkTags; // the bundle which the link tags were collected from
+    private static Set<String> linkTagsOfOwnTexts = Set.of();
     protected Stage stage;
     protected GridPane gridPane;
     protected Pane owner;
@@ -1437,20 +1444,42 @@ public abstract class Overlay<T extends Overlay<T>> {
     // hyperlinks are distinguished by [HYPERLINK:] tag
     // referenced in order from within the message via [1], [2] etc.
     // e.g. [HYPERLINK:https://haveno.exchange/wiki]
+    // only a tag which one of our own texts contains becomes a link, since a message can quote text of a peer
     private void preProcessMessage(String message) {
-        Pattern pattern = Pattern.compile("\\[HYPERLINK:(https?://[^\\s\\]]+)\\]");
-        Matcher matcher = pattern.matcher(message);
-        String work = message;
+        Matcher matcher = HYPERLINK_PATTERN.matcher(message);
+        StringBuilder work = new StringBuilder();
         while (matcher.find()) {  // extract hyperlinks & store in array
-            if (messageHyperlinks == null) {
-                messageHyperlinks = new ArrayList<>();
+            String replacement = matcher.group();
+            if (getLinkTagsOfOwnTexts().contains(replacement)) {
+                if (messageHyperlinks == null) {
+                    messageHyperlinks = new ArrayList<>();
+                }
+                messageHyperlinks.add(matcher.group(1));
+                // replace hyperlink in message with [n] reference
+                replacement = String.format("[%d]", messageHyperlinks.size());
             }
-            messageHyperlinks.add(matcher.group(1));
-            // replace hyperlink in message with [n] reference
-            work = work.replaceFirst(pattern.toString(), String.format("[%d]", messageHyperlinks.size()));
+            matcher.appendReplacement(work, Matcher.quoteReplacement(replacement));
         }
-        this.message = work.stripTrailing(); // drop trailing blank lines to avoid extra whitespace at popup bottom
+        matcher.appendTail(work);
+        this.message = work.toString().stripTrailing(); // drop trailing blank lines to avoid extra whitespace at popup bottom
         setTruncatedMessage();
+    }
+
+    // our texts write their link tags literally, so a shown text has the same tags
+    private static synchronized Set<String> getLinkTagsOfOwnTexts() {
+        ResourceBundle resourceBundle = Res.getResourceBundle();
+        if (resourceBundle != resourceBundleOfLinkTags) {
+            Set<String> linkTags = new HashSet<>();
+            for (String key : Collections.list(resourceBundle.getKeys())) {
+                Matcher matcher = HYPERLINK_PATTERN.matcher(Res.get(key));
+                while (matcher.find()) {
+                    linkTags.add(matcher.group());
+                }
+            }
+            linkTagsOfOwnTexts = linkTags;
+            resourceBundleOfLinkTags = resourceBundle;
+        }
+        return linkTagsOfOwnTexts;
     }
 
     protected double getDuration(double duration) {

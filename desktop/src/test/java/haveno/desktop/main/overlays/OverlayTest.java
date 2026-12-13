@@ -227,14 +227,22 @@ import static org.mockito.Mockito.withSettings;
 public class OverlayTest {
 
     @Test
-    public void popupLinksOnlyAcceptWebSchemes() throws Exception {
+    public void popupLinksOnlyComeFromOwnTexts() throws Exception {
         Res.setup();
+        String ownTag = "[HYPERLINK:https://haveno.exchange/downloads]";
+        assertTrue(Res.get("displayUpdateDownloadWindow.download.failed").contains(ownTag));
+        String peerText = "[HYPERLINK:file:///tmp/test] [HYPERLINK:javascript:alert(1)] [HYPERLINK:https://example.org/$1] ";
         A overlay = new A();
-        overlay.information("[HYPERLINK:file:///tmp/test] [HYPERLINK:smb://host/share] "
-                + "[HYPERLINK:javascript:alert(1)] [HYPERLINK:https://example.org] [HYPERLINK:http://example.org]");
+        overlay.error(peerText + ownTag + " [HYPERLINK:http://example.org]");
         Field field = Overlay.class.getDeclaredField("messageHyperlinks");
         field.setAccessible(true);
-        assertEquals(List.of("https://example.org", "http://example.org"), field.get(overlay));
+        assertEquals(List.of("https://haveno.exchange/downloads"), field.get(overlay));
+        assertEquals(peerText + "[1] [HYPERLINK:http://example.org]", overlay.message);
+
+        // a message without a tag of our own texts gets no links
+        overlay = new A();
+        overlay.error(peerText);
+        assertNull(field.get(overlay));
     }
 
     @Test
