@@ -37,6 +37,7 @@ import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
 import java.math.BigInteger;
+import java.nio.ByteBuffer;
 import java.security.KeyPair;
 import java.time.Clock;
 import java.time.Duration;
@@ -49,11 +50,14 @@ import java.util.Date;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static haveno.core.account.sign.SignedWitness.VerificationMethod.ARBITRATOR;
 import static haveno.core.account.sign.SignedWitness.VerificationMethod.TRADE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.any;
@@ -976,6 +980,34 @@ public class SignedWitnessServiceTest {
         assertFalse(signedWitnessService.publishOwnSignedWitness(signedWitness, tooLowAmount, aew2,
                 signer2PubKey, witnessOwner3PubKey, tradeStartDate));
         assertNothingWasPublished();
+    }
+
+    @Test
+    public void accountSignatureIsFoundWhileWitnessesAreAdded() throws Exception {
+        setupTrade();
+        AtomicBoolean done = new AtomicBoolean();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread reader = new Thread(() -> {
+            try {
+                while (!done.get()) assertTrue(signedWitnessService.hasValidAccountSignature(witnessOwner1PubKey, null, age -> true));
+            } catch (Throwable t) {
+                failure.set(t);
+            }
+        });
+        reader.start();
+
+        // witnesses without a 20 byte hash are indexed and skipped, for the same owner and for owners that grow the index
+        try {
+            for (int i = 1; i <= 100_000; i++) {
+                byte[] owner = i % 100 == 0 ? witnessOwner1PubKey : ByteBuffer.allocate(4).putInt(i).array();
+                signedWitnessService.addToMap(new SignedWitness(TRADE, ByteBuffer.allocate(21).putInt(i).array(), signature2,
+                        signer2PubKey, owner, date2, tradeAmount2));
+            }
+        } finally {
+            done.set(true);
+        }
+        reader.join();
+        assertNull(failure.get());
     }
 
     private void assertNothingWasPublished() {

@@ -872,6 +872,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                 checkArgument(request.getTradeAmount() > 0, "Trade amount must be positive");
                 checkArgument(BigInteger.valueOf(request.getTradeAmount()).compareTo(offer.getMinAmount()) >= 0, "Trade amount is less than minimum offer amount");
                 checkArgument(BigInteger.valueOf(request.getTradeAmount()).compareTo(offer.getAmount()) <= 0, "Trade amount exceeds offer amount");
+                checkArgument(processModelServiceProvider.getAccountAgeWitnessService().verifyTakersTradeAmount(offer, BigInteger.valueOf(request.getTradeAmount()), decryptedMessageWithPubKey.getSignaturePubKey(), request.getAccountAgeWitnessHash()), "Trade amount exceeds the taker's trade limit");
                 checkArgument(request.getTradePrice() > 0, "Trade price must be positive");
                 offer.verifyTradePrice(request.getTradePrice(), true);
             } catch (Exception e) {

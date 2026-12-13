@@ -167,6 +167,7 @@ public class OpenOfferManagerTest {
             OfferAvailabilityRequest request = mock(OfferAvailabilityRequest.class);
             InitTradeRequest tradeRequest = mock(InitTradeRequest.class);
             PublicKey takerKey = Sig.generateKeyPair().getPublic();
+            when(context.witnesses.verifyTakersTradeAmount(any(), any(), any(), any())).thenReturn(true);
             var denial = OpenOfferManager.class.getDeclaredMethod("getTakerDenial", OfferAvailabilityRequest.class, Offer.class, PublicKey.class);
             denial.setAccessible(true);
             assertEquals(AvailabilityResult.MAKER_DENIED_TAKER, denial.invoke(context.manager, request, offer, takerKey));
@@ -179,9 +180,17 @@ public class OpenOfferManagerTest {
             assertNull(denial.invoke(context.manager, request, offer, takerKey));
             assertEquals(AvailabilityResult.UNSIGNED_TAKER_ACCOUNT,
                     denial.invoke(context.manager, request, offer, Sig.generateKeyPair().getPublic()));
+            when(tradeRequest.getTradeAmount()).thenReturn(2L);
+            when(context.witnesses.verifyTakersTradeAmount(offer, BigInteger.TWO, takerKey, hash)).thenReturn(false);
+            assertEquals(AvailabilityResult.MAKER_DENIED_TAKER, denial.invoke(context.manager, request, offer, takerKey));
             when(offer.requiresSignedTaker()).thenReturn(false);
             when(tradeRequest.getAccountAgeWitnessHash()).thenReturn(null);
             assertNull(denial.invoke(context.manager, request, offer, takerKey));
+
+            // a trade amount above the limit of the authenticated key is denied
+            when(context.witnesses.verifyTakersTradeAmount(offer, BigInteger.TWO, takerKey, null)).thenReturn(false);
+            assertEquals(AvailabilityResult.MAKER_DENIED_TAKER, denial.invoke(context.manager, request, offer, takerKey));
+            assertNull(denial.invoke(context.manager, request, offer, Sig.generateKeyPair().getPublic()));
         }
     }
 
@@ -1630,6 +1639,32 @@ public class OpenOfferManagerTest {
     }
 
     @Test
+    public void testMakerDeniesOverLimitInitTradeRequestBeforeReservingOffer() throws Exception {
+        try (TradeRequestContext context = new TradeRequestContext()) {
+            InitTradeRequest request = context.request("offer", null);
+            Offer offer = mock(Offer.class);
+            when(offer.getPubKeyRing()).thenReturn(mock(PubKeyRing.class));
+            when(offer.getMinAmount()).thenReturn(BigInteger.ONE);
+            when(offer.getAmount()).thenReturn(BigInteger.ONE);
+            OpenOffer openOffer = new OpenOffer(offer);
+            openOffer.setState(OpenOffer.State.AVAILABLE);
+            when(context.openOffers.getOpenOffer("offer")).thenReturn(Optional.of(openOffer));
+            when(context.witnesses.verifyTakersTradeAmount(offer, BigInteger.ONE, context.takerKey, null)).thenReturn(false);
+
+            var handle = TradeManager.class.getDeclaredMethod("handleInitTradeRequest", DecryptedMessageWithPubKey.class, InitTradeRequest.class, NodeAddress.class);
+            handle.setAccessible(true);
+            handle.invoke(context.manager, context.message(request, context.takerKey), request, context.taker);
+
+            verify(context.witnesses).verifyTakersTradeAmount(offer, BigInteger.ONE, context.takerKey, null);
+            verify(context.openOffers, never()).reserveOpenOffer(any());
+            ArgumentCaptor<AckMessage> denial = ArgumentCaptor.forClass(AckMessage.class);
+            verify(context.mailbox).sendEncryptedMailboxMessage(eq(context.taker), eq(context.takerKeys), denial.capture(), any());
+            assertFalse(denial.getValue().isSuccess());
+            assertEquals("Trade amount exceeds the taker's trade limit", denial.getValue().getErrorMessage());
+        }
+    }
+
+    @Test
     public void testInitTradeAdmissionAuthenticatesMakerTakerAndArbitrator() throws Exception {
         try (TradeRequestContext context = new TradeRequestContext()) {
             InitTradeRequest request = context.request("offer", null);
@@ -2033,6 +2068,7 @@ public class OpenOfferManagerTest {
         private final PubKeyRing takerKeys = mock(PubKeyRing.class);
         private final User user = mock(User.class);
         private final MailboxMessageService mailbox = mock(MailboxMessageService.class);
+        private final AccountAgeWitnessService witnesses = mock(AccountAgeWitnessService.class);
         private final OpenOfferManager openOffers = mock(OpenOfferManager.class);
         private final OfferBookService offerBook = mock(OfferBookService.class);
         private final NetworkNode networkNode = mock(NetworkNode.class);
@@ -2056,8 +2092,10 @@ public class OpenOfferManagerTest {
             when(networkNode.getNodeAddress()).thenReturn(maker);
             FailedTradesManager failedTrades = mock(FailedTradesManager.class);
             when(failedTrades.getObservableList()).thenReturn(FXCollections.observableArrayList());
+            ProcessModelServiceProvider provider = mock(ProcessModelServiceProvider.class);
+            when(provider.getAccountAgeWitnessService()).thenReturn(witnesses);
             manager = new TradeManager(user, null, null, null, null, offerBook, openOffers,
-                    mock(ClosedTradableManager.class), failedTrades, p2p, null, null, null, null, null, null, null, null,
+                    mock(ClosedTradableManager.class), failedTrades, p2p, null, null, null, null, null, null, provider, null,
                     mock(PersistenceManager.class), null);
             var field = TradeManager.class.getDeclaredField("initTradeRequestExecutor");
             field.setAccessible(true);

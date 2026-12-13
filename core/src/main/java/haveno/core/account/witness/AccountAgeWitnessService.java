@@ -75,6 +75,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.bitcoinj.core.ECKey;
@@ -609,6 +610,26 @@ public class AccountAgeWitnessService {
         return findWitness(offer)
                 .map(witness -> verifyPeersTradeLimit(offer, tradeAmount, witness, new Date(), errorMessageHandler))
                 .orElse(isToleratedSmalleAmount(tradeAmount));
+    }
+
+    // The payment account is revealed after deposits. Until then, check the claimed witness
+    // or, if none is claimed, any account signed for the taker's key.
+    public boolean verifyTakersTradeAmount(Offer offer,
+                                           BigInteger tradeAmount,
+                                           PublicKey takersSignaturePubKey,
+                                           @Nullable byte[] witnessHash) {
+        PaymentMethod paymentMethod = offer.getPaymentMethod();
+        String currencyCode = offer.getCounterCurrencyCode();
+        OfferDirection direction = offer.getMirroredDirection();
+        if (tradeAmount.longValueExact() <= getUnsignedTradeLimit(paymentMethod, currencyCode, direction)) return true;
+
+        BigInteger maxTradeLimit = paymentMethod.getMaxTradeLimit(currencyCode);
+        boolean result = tradeAmount.compareTo(maxTradeLimit) <= 0 &&
+                signedWitnessService.hasValidAccountSignature(Sig.getPublicKeyBytes(takersSignaturePubKey), witnessHash,
+                        age -> tradeAmount.compareTo(getTradeLimit(maxTradeLimit, currencyCode, null,
+                                getAccountAgeCategory(age), direction, paymentMethod)) <= 0);
+        if (!result) log.warn("Trade amount {} exceeds the trade limit of the taker for offer {}", tradeAmount, offer.getShortId());
+        return result;
     }
 
     private boolean isToleratedSmalleAmount(BigInteger tradeAmount) {
