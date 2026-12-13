@@ -516,6 +516,11 @@ public class OfferBookService {
             throw new IllegalArgumentException("Fixed price must be positive but was " + offerPayload.getPrice() + " with offerId=" + offerPayload.getId());
         }
 
+        // validate amounts, which must give a positive volume at a fixed price
+        if (!OfferRestrictions.hasValidAmounts(offerPayload)) {
+            throw new IllegalArgumentException("Amounts are out of range or give no volume with offerId=" + offerPayload.getId());
+        }
+
         // validate against existing offers
         synchronized (validOffers) {
             int numOffersWithSharedKeyImages = 0;

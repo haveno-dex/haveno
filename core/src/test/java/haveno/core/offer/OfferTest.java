@@ -425,6 +425,80 @@ public class OfferTest {
         assertEquals(0.00000001, marketOffer(OfferDirection.BUY, 0.9999, 0.0001).getPrice().getDoubleValue());
     }
 
+    @Test
+    public void testVolumeIsUnavailableWhenItCannotBeCalculated() {
+        long xmr = 1_000_000_000_000L;
+        Offer offer = marketOffer(OfferDirection.BUY, 0, 150);
+        stubAmounts(offer.getOfferPayload(), xmr, xmr / 10);
+        assertEquals(150 * 100_000_000L, offer.getVolume().getValue());
+        assertEquals(15 * 100_000_000L, offer.getMinVolume().getValue());
+
+        // a margin near 100% leaves a price at which one unit of volume has no amount, so a trade pays one unit
+        offer = marketOffer(OfferDirection.BUY, 0.9999999995, 150);
+        stubAmounts(offer.getOfferPayload(), xmr, xmr / 10);
+        assertTrue(OfferRestrictions.isValidMarketPriceMargin(OfferDirection.BUY, 0.9999999995));
+        assertEquals(8, offer.getPrice().getValue());
+        assertEquals(100_000_000L, offer.getVolume().getValue());
+        assertEquals(100_000_000L, offer.getMinVolume().getValue());
+
+        // amounts out of range have no volume
+        stubAmounts(offer.getOfferPayload(), xmr / 10, xmr);
+        assertNull(offer.getVolume());
+        assertNull(offer.getMinVolume());
+    }
+
+    @Test
+    public void testOfferAmountsMustBeInRangeAndGiveAVolumeAtAFixedPrice() {
+        long xmr = 1_000_000_000_000L;
+        long usd = 100_000_000L;
+        assertTrue(OfferRestrictions.hasValidAmounts(fixedPricePayload(150 * usd, xmr, xmr / 10)));
+        assertTrue(OfferRestrictions.hasValidAmounts(fixedPricePayload(150 * usd, xmr, xmr)));
+        assertFalse(OfferRestrictions.hasValidAmounts(fixedPricePayload(150 * usd, xmr, xmr / 25)), "min amount below the minimum trade amount");
+        assertFalse(OfferRestrictions.hasValidAmounts(fixedPricePayload(150 * usd, xmr, 2 * xmr)), "min amount above the amount");
+        assertFalse(OfferRestrictions.hasValidAmounts(fixedPricePayload(150 * usd, -xmr, -xmr)), "negative amounts");
+        assertFalse(OfferRestrictions.hasValidAmounts(fixedPricePayload(Long.MAX_VALUE, xmr, xmr / 10)), "volume overflows");
+
+        // a fiat volume is at least one unit, and a crypto volume at one satoshi per XMR is zero
+        assertTrue(OfferRestrictions.hasValidAmounts(fixedPricePayload(1, xmr, xmr / 10)));
+        OfferPayload crypto = fixedPricePayload(1, xmr / 10, xmr / 10);
+        when(crypto.getCounterCurrencyCode()).thenReturn("BTC");
+        when(crypto.getPaymentMethodId()).thenReturn("BLOCK_CHAINS");
+        assertEquals(0, new Offer(crypto).getVolume().getValue());
+        assertFalse(OfferRestrictions.hasValidAmounts(crypto), "volume of zero");
+        when(crypto.getPrice()).thenReturn(1_000_000L);
+        assertTrue(OfferRestrictions.hasValidAmounts(crypto));
+
+        // amounts with no rounded amount between them show the volume of a trade
+        stubAmounts(crypto, 2_997_250_410_000L, 2_997_250_410_000L);
+        when(crypto.getPaymentMethodId()).thenReturn("BLOCK_CHAINS");
+        assertEquals(2_997_250, new Offer(crypto).getVolume().getValue());
+        assertEquals(2_997_250, new Offer(crypto).getMinVolume().getValue());
+        assertTrue(OfferRestrictions.hasValidAmounts(crypto));
+
+        // the volume of a market based offer depends on the price feed, so only its amounts are checked
+        OfferPayload marketBased = fixedPricePayload(0, xmr, xmr / 10);
+        when(marketBased.isUseMarketBasedPrice()).thenReturn(true);
+        assertTrue(OfferRestrictions.hasValidAmounts(marketBased));
+        when(marketBased.getMinAmount()).thenReturn(2 * xmr);
+        assertFalse(OfferRestrictions.hasValidAmounts(marketBased));
+    }
+
+    private static OfferPayload fixedPricePayload(long price, long amount, long minAmount) {
+        OfferPayload payload = mock(OfferPayload.class);
+        when(payload.getBaseCurrencyCode()).thenReturn("XMR");
+        when(payload.getCounterCurrencyCode()).thenReturn("USD");
+        when(payload.getDirection()).thenReturn(OfferDirection.BUY);
+        when(payload.getPrice()).thenReturn(price);
+        stubAmounts(payload, amount, minAmount);
+        return payload;
+    }
+
+    private static void stubAmounts(OfferPayload payload, long amount, long minAmount) {
+        when(payload.getAmount()).thenReturn(amount);
+        when(payload.getMinAmount()).thenReturn(minAmount);
+        when(payload.getPaymentMethodId()).thenReturn("ZELLE");
+    }
+
     private Offer marketOffer(OfferDirection direction, double margin, double marketPrice) {
         OfferPayload payload = mock(OfferPayload.class);
         when(payload.getBaseCurrencyCode()).thenReturn("XMR");

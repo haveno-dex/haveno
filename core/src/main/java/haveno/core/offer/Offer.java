@@ -282,11 +282,22 @@ public class Offer implements NetworkPayload, PersistablePayload {
         if (price == null || amount == null) {
             return null;
         }
-        BigInteger adjustedAmount = CoinUtil.getRoundedAmount(amount, price, minAmount, maxAmount, getCounterCurrencyCode(), getPaymentMethodId());
-        Volume volumeByAmount = price.getVolumeByAmount(adjustedAmount);
-        volumeByAmount = VolumeUtil.getAdjustedVolume(volumeByAmount, getPaymentMethod().getId());
+        try {
+            BigInteger adjustedAmount;
+            try {
+                adjustedAmount = CoinUtil.getRoundedAmount(amount, price, minAmount, maxAmount, getCounterCurrencyCode(), getPaymentMethodId());
+            } catch (IllegalStateException | ArithmeticException e) {
+                adjustedAmount = amount; // no rounded amount lies in the range, so a trade takes the amount as it is
+            }
+            Volume volumeByAmount = price.getVolumeByAmount(adjustedAmount);
+            volumeByAmount = VolumeUtil.getAdjustedVolume(volumeByAmount, getPaymentMethod().getId());
 
-        return volumeByAmount;
+            return volumeByAmount;
+        } catch (IllegalArgumentException | IllegalStateException | ArithmeticException e) {
+            // amounts or a price of a peer's offer can be out of range for rounding or conversion
+            log.debug("Could not calculate volume for offer {} with amount {} and price {}: {}", getId(), amount, price, e.getMessage());
+            return null;
+        }
     }
 
     public void resetState() {
