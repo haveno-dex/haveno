@@ -18,6 +18,7 @@
 package haveno.core.api.model;
 
 import haveno.common.Payload;
+import haveno.common.util.Utilities;
 import haveno.core.api.model.builder.OfferInfoBuilder;
 import haveno.core.locale.CountryUtil;
 import haveno.core.monetary.Price;
@@ -87,6 +88,8 @@ public class OfferInfo implements Payload {
     private final String acceptedCountriesString;
     private final String city;
     private final String customPaymentMethodName;
+    @Nullable
+    private final String offerPayloadHash;
 
     public OfferInfo(OfferInfoBuilder builder) {
         this.id = builder.getId();
@@ -128,6 +131,7 @@ public class OfferInfo implements Payload {
         this.acceptedCountriesString = builder.getAcceptedCountriesString();
         this.city = builder.getCity();
         this.customPaymentMethodName = builder.getCustomPaymentMethodName();
+        this.offerPayloadHash = builder.getOfferPayloadHash();
     }
 
     public static OfferInfo toOfferInfo(Offer offer) {
@@ -135,9 +139,12 @@ public class OfferInfo implements Payload {
     }
 
     public static OfferInfo toOfferInfo(Offer offer, boolean isMyOffer) {
+        // the payload caches its hash, and the payload of an own offer can still change
+        String offerPayloadHash = isMyOffer ? null : Utilities.encodeToHex(offer.getOfferPayloadHash());
         return getBuilder(offer)
                 .withIsMyOffer(isMyOffer)
                 .withIsActivated(true)
+                .withOfferPayloadHash(offerPayloadHash)
                 .build();
     }
 
@@ -260,6 +267,7 @@ public class OfferInfo implements Payload {
         Optional.ofNullable(acceptedCountriesString).ifPresent(builder::setAcceptedCountriesString);
         Optional.ofNullable(city).ifPresent(builder::setCity);
         Optional.ofNullable(customPaymentMethodName).ifPresent(builder::setCustomPaymentMethodName);
+        Optional.ofNullable(offerPayloadHash).ifPresent(builder::setOfferPayloadHash);
         return builder.build();
     }
 
@@ -305,6 +313,7 @@ public class OfferInfo implements Payload {
                 .withAcceptedCountriesString(proto.getAcceptedCountriesString())
                 .withCity(proto.getCity())
                 .withCustomPaymentMethodName(proto.getCustomPaymentMethodName())
+                .withOfferPayloadHash(proto.getOfferPayloadHash())
                 .build();
     }
 }

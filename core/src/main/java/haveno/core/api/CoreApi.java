@@ -572,12 +572,13 @@ public class CoreApi {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void takeOffer(String offerId,
+                          String offerPayloadHash,
                           String paymentAccountId,
                           long amountAsLong,
                           String challenge,
                           Consumer<Trade> resultHandler,
                           ErrorMessageHandler errorMessageHandler) {
-        Offer offer = coreOffersService.getOffer(offerId);
+        Offer offer = coreOffersService.getOffer(offerId, offerPayloadHash);
         offer.setChallenge(challenge);
         coreTradesService.takeOffer(offer, paymentAccountId, amountAsLong, resultHandler, errorMessageHandler);
     }
