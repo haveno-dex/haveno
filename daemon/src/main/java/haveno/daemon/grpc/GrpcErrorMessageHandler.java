@@ -20,6 +20,7 @@ package haveno.daemon.grpc;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.proto.grpc.AvailabilityResultWithDescription;
 import haveno.proto.grpc.TakeOfferReply;
+import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 import lombok.Getter;
 import org.slf4j.Logger;
@@ -69,18 +70,21 @@ public class GrpcErrorMessageHandler implements ErrorMessageHandler {
     @Override
     public synchronized void handleErrorMessage(String errorMessage) {
         // A task runner may call handleErrorMessage(String) more than once.
-        // Throw only one exception if that happens, to avoid looping until the
-        // grpc stream is closed
+        // Answer the call only once if that happens.
         if (!isErrorHandled) {
             this.isErrorHandled = true;
             log.error("[GrpcErrorMessagHandler] " + errorMessage);
 
-            if (takeOfferWasCalled()) {
-                handleTakeOfferError(errorMessage);
-            } else {
-                exceptionHandler.handleErrorMessage(log,
-                        errorMessage,
-                        responseObserver);
+            try {
+                if (takeOfferWasCalled()) {
+                    handleTakeOfferError(errorMessage);
+                } else {
+                    exceptionHandler.handleErrorMessage(log,
+                            errorMessage,
+                            responseObserver);
+                }
+            } catch (StatusRuntimeException e) {
+                // the exception handler answers the call and then throws, but callers continue after reporting an error
             }
         }
     }
@@ -124,7 +128,7 @@ public class GrpcErrorMessageHandler implements ErrorMessageHandler {
     private AvailabilityResult getAvailabilityResult(String errorMessage) {
         return stream(AvailabilityResult.values())
                 .filter(e -> e != AvailabilityResult.AVAILABLE)
-                .filter(e -> Pattern.compile("\\b" + e.name() + "\\b").matcher(errorMessage).find())
+                .filter(e -> errorMessage != null && Pattern.compile("\\b" + e.name() + "\\b").matcher(errorMessage).find())
                 .findFirst().orElseThrow(() ->
                         new IllegalArgumentException(
                                 format("Could not find an AvailabilityResult in error message:%n%s", errorMessage)));
