@@ -374,7 +374,7 @@ public class WithdrawalView extends ActivatableView<StackPane, Void> {
             new Popup().warning(e instanceof NumberFormatException ? Res.get("validation.NaN") : e.getMessage()).show();
             return;
         }
-        String note = noteArea.getText(); // capture now; the form may reset before the tx is relayed
+        String note = noteArea.getText().strip(); // capture now; the form may reset before the tx is relayed
         showLoadingIndicator();
         new Thread(() -> {
             onWithdraw(withdrawToAddress, amount, sendMax, note);
