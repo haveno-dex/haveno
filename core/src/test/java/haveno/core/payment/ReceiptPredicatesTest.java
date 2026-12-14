@@ -23,6 +23,8 @@ import haveno.core.offer.Offer;
 import haveno.core.payment.payload.PaymentMethod;
 import org.junit.jupiter.api.Test;
 
+import java.util.List;
+
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -76,6 +78,24 @@ public class ReceiptPredicatesTest {
         when(offer.getPaymentMethod()).thenReturn(PaymentMethod.SAME_BANK);
 
         assertTrue(predicates.isOfferRequireSameOrSpecificBank(offer, mock(NationalBankAccount.class)));
+    }
+
+    @Test
+    public void testMatchingBankIdRequiresAcceptedBanks() {
+        Offer offer = mock(Offer.class);
+        when(offer.getBankId()).thenReturn("bank");
+        SpecificBanksAccount specificBanks = mock(SpecificBanksAccount.class);
+        when(specificBanks.getAcceptedBanks()).thenReturn(Lists.newArrayList("bank"));
+
+        for (GeneralBankAccount account : List.of(mock(SameBankAccount.class), specificBanks)) {
+            when(account.getBankId()).thenReturn("bank");
+            when(offer.getAcceptedBankIds()).thenReturn(null);
+            assertFalse(predicates.isMatchingBankId(offer, account));
+            when(offer.getAcceptedBankIds()).thenReturn(List.of());
+            assertFalse(predicates.isMatchingBankId(offer, account));
+            when(offer.getAcceptedBankIds()).thenReturn(List.of("bank"));
+            assertTrue(predicates.isMatchingBankId(offer, account));
+        }
     }
 
     @Test

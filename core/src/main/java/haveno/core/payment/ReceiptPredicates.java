@@ -17,7 +17,7 @@
 
 package haveno.core.payment;
 
-import com.google.common.base.Preconditions;
+import haveno.common.util.CollectionUtils;
 import haveno.core.locale.TradeCurrency;
 import haveno.core.offer.Offer;
 import haveno.core.payment.payload.PaymentMethod;
@@ -70,7 +70,7 @@ class ReceiptPredicates {
 
     boolean isMatchingBankId(Offer offer, PaymentAccount account) {
         final List<String> acceptedBanksForOffer = offer.getAcceptedBankIds();
-        Preconditions.checkNotNull(acceptedBanksForOffer, "offer.getAcceptedBankIds() must not be null");
+        if (CollectionUtils.isEmpty(acceptedBanksForOffer)) return false;
 
         final String accountBankId = ((BankAccount) account).getBankId();
 
