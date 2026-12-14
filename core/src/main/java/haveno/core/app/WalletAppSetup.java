@@ -89,9 +89,9 @@ public class WalletAppSetup {
     @Getter
     private final DoubleProperty xmrWalletSyncProgress = new SimpleDoubleProperty(-1);
     @Getter
-    private final StringProperty xmrSplashSyncIconId = new SimpleStringProperty();
-    @Getter
     private final StringProperty xmrInfo = new SimpleStringProperty(Res.get("mainView.footer.xmrInfo.initializing"));
+    @Getter
+    private final ObjectProperty<XmrSplashStatus> xmrSplashStatus = new SimpleObjectProperty<>(new XmrSplashStatus(xmrInfo.get(), -1, "", ""));
     @Getter
     private final ObjectProperty<RejectedTxException> rejectedTxException = new SimpleObjectProperty<>();
     @Getter
@@ -139,13 +139,16 @@ public class WalletAppSetup {
                         String chainHeightAsString = bestChainHeight != null && bestChainHeight > 0 ? String.valueOf(bestChainHeight) : "";
                         if (chainDownloadPercentageD < 1 && !xmrWalletService.wasWalletSynced()) {
                             xmrDaemonSyncProgress.set(chainDownloadPercentageD);
+                            String network = getXmrDaemonNetworkAsString();
                             if (chainDownloadPercentageD > 0.0) {
-                                String synchronizingWith = Res.get("mainView.footer.xmrInfo.synchronizing", getXmrDaemonNetworkAsString(), getBlocksRemainingAsString(xmrConnectionService.blocksRemainingProperty().get()), FormattingUtils.formatToClampedRoundedPercentWithSymbol(chainDownloadPercentageD));
+                                String blocksRemaining = getBlocksRemainingAsString(xmrConnectionService.blocksRemainingProperty().get());
+                                String percent = FormattingUtils.formatToClampedRoundedPercentWithSymbol(chainDownloadPercentageD);
+                                String synchronizingWith = Res.get("mainView.footer.xmrInfo.synchronizing", network, blocksRemaining, percent);
                                 result = Res.get("mainView.footer.xmrInfo", synchronizingWith, "");
+                                setXmrSplashStatus(Res.get("mainView.splash.syncingWithXmr"), chainDownloadPercentageD, percent, blocksRemaining, network);
                             } else {
-                                result = Res.get("mainView.footer.xmrInfo",
-                                        Res.get("mainView.footer.xmrInfo.connectingTo"),
-                                        getXmrDaemonNetworkAsString());
+                                result = Res.get("mainView.footer.xmrInfo", Res.get("mainView.footer.xmrInfo.connectingTo"), network);
+                                setXmrSplashStatus(Res.get("mainView.splash.connectingToXmr"), -1, "", "", network);
                             }
                         } else {
 
@@ -155,30 +158,37 @@ public class WalletAppSetup {
                             Long appliedWalletHeight = walletHeight == null || ((Long) walletHeight) <= 1 ? 0 : (Long) walletHeight;
                             String walletHeightAsString = String.valueOf(appliedWalletHeight);
                             if (walletDownloadPercentageD >= 1 || xmrWalletService.wasWalletSynced()) {
-                                String synchronizedWith = Res.get("mainView.footer.xmrInfo.syncedWith", getXmrWalletNetworkAsString(), walletHeightAsString);
+                                String network = getXmrWalletNetworkAsString();
+                                String synchronizedWith = Res.get("mainView.footer.xmrInfo.syncedWith", network, walletHeightAsString);
                                 String feeInfo = ""; // TODO: feeService.isFeeAvailable() returns true, disable
                                 result = Res.get("mainView.footer.xmrInfo", synchronizedWith, feeInfo);
-                                getXmrSplashSyncIconId().set("image-connection-synced");
+                                setXmrSplashStatus(Res.get("mainView.splash.walletSynced"), 1, "", Res.get("settings.net.block", walletHeightAsString), network);
                                 downloadCompleteHandler.run();
                             } else if (walletDownloadPercentageD >= 0) {
+                                String network = getXmrWalletNetworkAsString();
                                 long blocksRemaining = xmrWalletService.blocksRemainingProperty().get();
                                 if (blocksRemaining < 0) blocksRemaining = bestChainHeight == null ? 0 : Math.max(0, bestChainHeight - Math.max(appliedWalletHeight, 1)); // estimate from chain tip until the wallet reports its height
-                                String synchronizingWith = blocksRemaining > 0 || walletDownloadPercentageD > 0
-                                        ? Res.get("mainView.footer.xmrInfo.synchronizingWallet", getXmrWalletNetworkAsString(), getBlocksRemainingAsString(blocksRemaining), FormattingUtils.formatToClampedRoundedPercentWithSymbol(walletDownloadPercentageD))
-                                        : Res.get("mainView.footer.xmrInfo.synchronizingWalletStart", getXmrWalletNetworkAsString());
+                                boolean hasProgress = blocksRemaining > 0 || walletDownloadPercentageD > 0;
+                                String blocksRemainingAsString = hasProgress ? getBlocksRemainingAsString(blocksRemaining) : "";
+                                String percent = hasProgress ? FormattingUtils.formatToClampedRoundedPercentWithSymbol(walletDownloadPercentageD) : "";
+                                String synchronizingWith = hasProgress
+                                        ? Res.get("mainView.footer.xmrInfo.synchronizingWallet", network, blocksRemainingAsString, percent)
+                                        : Res.get("mainView.footer.xmrInfo.synchronizingWalletStart", network);
                                 result = Res.get("mainView.footer.xmrInfo", synchronizingWith, "");
-                                getXmrSplashSyncIconId().set(""); // clear synced icon
+                                setXmrSplashStatus(Res.get("portfolio.pending.syncing"), hasProgress ? walletDownloadPercentageD : -1, percent, blocksRemainingAsString, network);
                             } else {
-                                String synchronizedWith = Res.get("mainView.footer.xmrInfo.connectedTo", getXmrDaemonNetworkAsString(), chainHeightAsString);
+                                String network = getXmrDaemonNetworkAsString();
+                                String synchronizedWith = Res.get("mainView.footer.xmrInfo.connectedTo", network, chainHeightAsString);
                                 String feeInfo = ""; // TODO: feeService.isFeeAvailable() returns true, disable
                                 result = Res.get("mainView.footer.xmrInfo", synchronizedWith, feeInfo);
-                                getXmrSplashSyncIconId().set("image-connection-synced");
+                                setXmrSplashStatus(Res.get("mainView.splash.connectedToXmr"), -1, "",
+                                        chainHeightAsString.isEmpty() ? "" : Res.get("settings.net.block", chainHeightAsString), network);
                             }
                         }
                     } else {
-                        result = Res.get("mainView.footer.xmrInfo",
-                                Res.get("mainView.footer.xmrInfo.connectionFailed"),
-                                getXmrDaemonNetworkAsString());
+                        String network = getXmrDaemonNetworkAsString();
+                        result = Res.get("mainView.footer.xmrInfo", Res.get("mainView.footer.xmrInfo.connectionFailed"), network);
+                        setXmrSplashStatus(Res.get("mainView.splash.xmrConnectionFailed"), 0, "", "", network);
                         if (exception != null) {
                             if (exception instanceof TimeoutException) {
                                 xmrConnectionService.getConnectionServiceErrorMsg().set(Res.get("mainView.walletServiceErrorMsg.timeout"));
@@ -274,6 +284,12 @@ public class WalletAppSetup {
         });
     }
 
+    // short status for the splash screen, its detail parts joined by a dot
+    private void setXmrSplashStatus(String title, double progress, String percent, String blocks, String network) {
+        String detail = blocks.isEmpty() ? network : blocks + " · " + network;
+        UserThread.execute(() -> xmrSplashStatus.set(new XmrSplashStatus(title, progress, percent, detail)));
+    }
+
     private String getXmrDaemonNetworkAsString() {
         String postFix;
         if (xmrConnectionService.isConnectionLocalHost())
@@ -299,4 +315,6 @@ public class WalletAppSetup {
     private static String getBlocksRemainingAsString(long blocksRemaining) {
         return blocksRemaining == 1 ? Res.get("mainView.footer.xmrInfo.blockRemaining") : Res.get("mainView.footer.xmrInfo.blocksRemaining", blocksRemaining);
     }
+
+    public record XmrSplashStatus(String title, double progress, String percent, String detail) {}
 }

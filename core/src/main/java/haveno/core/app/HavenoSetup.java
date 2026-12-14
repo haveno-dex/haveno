@@ -747,8 +747,8 @@ public class HavenoSetup {
         return topErrorMsg;
     }
 
-    public StringProperty getXmrSplashSyncIconId() {
-        return walletAppSetup.getXmrSplashSyncIconId();
+    public ObjectProperty<WalletAppSetup.XmrSplashStatus> getXmrSplashStatus() {
+        return walletAppSetup.getXmrSplashStatus();
     }
 
     public ObjectProperty<UseTorForXmr> getUseTorForXmr() {

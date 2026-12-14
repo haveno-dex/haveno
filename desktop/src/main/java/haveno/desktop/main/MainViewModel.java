@@ -34,6 +34,7 @@ import haveno.core.alert.PrivateNotificationManager;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.model.XmrBalanceInfo;
 import haveno.core.app.HavenoSetup;
+import haveno.core.app.WalletAppSetup.XmrSplashStatus;
 import haveno.core.locale.CryptoCurrency;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.locale.Res;
@@ -86,14 +87,12 @@ import haveno.network.p2p.BootstrapListener;
 import haveno.network.p2p.P2PService;
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.BooleanProperty;
-import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyLongProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
-import javafx.beans.property.SimpleDoubleProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.property.StringProperty;
 import javafx.collections.ListChangeListener;
@@ -144,7 +143,6 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
     private final BooleanProperty showAppScreen = new SimpleBooleanProperty();
     @Getter
     private final ReadOnlyBooleanProperty passwordRecoveryRequired;
-    private final DoubleProperty combinedSyncProgress = new SimpleDoubleProperty(-1);
     private final BooleanProperty isSplashScreenRemoved = new SimpleBooleanProperty();
     private final StringProperty footerVersionInfo = new SimpleStringProperty();
     private Timer checkNumberOfXmrPeersTimer;
@@ -498,9 +496,6 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                 .useShutDownButton()
                 .show());
 
-        havenoSetup.getXmrDaemonSyncProgress().addListener((observable, oldValue, newValue) -> updateXmrDaemonSyncProgress());
-        havenoSetup.getXmrWalletSyncProgress().addListener((observable, oldValue, newValue) -> updateXmrWalletSyncProgress());
-
         havenoSetup.setFilterWarningHandler(warning -> new Popup().warning(warning).show());
 
         this.footerVersionInfo.setValue(FormattingUtils.formatVersion());
@@ -618,20 +613,6 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
         }
     }
 
-    private void updateXmrDaemonSyncProgress() {
-        final DoubleProperty xmrDaemonSyncProgress = havenoSetup.getXmrDaemonSyncProgress();
-        UserThread.execute(() -> {
-            combinedSyncProgress.set(xmrDaemonSyncProgress.doubleValue());
-        });
-    }
-    
-    private void updateXmrWalletSyncProgress() {
-        final DoubleProperty xmrWalletSyncProgress = havenoSetup.getXmrWalletSyncProgress();
-        UserThread.execute(() -> {
-            combinedSyncProgress.set(xmrWalletSyncProgress.doubleValue());
-        });
-    }
-
     private void setupInvalidOpenOffersHandler() {
         openOfferManager.getInvalidOffers().addListener((ListChangeListener<Tuple2<OpenOffer, String>>) c -> {
             c.next();
@@ -727,10 +708,6 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
         return combinedInfo;
     }
 
-    DoubleProperty getCombinedSyncProgress() {
-        return combinedSyncProgress;
-    }
-
     StringProperty getConnectionServiceErrorMsg() {
         return havenoSetup.getConnectionServiceErrorMsg();
     }
@@ -739,8 +716,8 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
         return havenoSetup.getTopErrorMsg();
     }
 
-    StringProperty getXmrSplashSyncIconId() {
-        return havenoSetup.getXmrSplashSyncIconId();
+    ObjectProperty<XmrSplashStatus> getXmrSplashStatus() {
+        return havenoSetup.getXmrSplashStatus();
     }
 
     ObjectProperty<UseTorForXmr> getUseTorForXmr() {
