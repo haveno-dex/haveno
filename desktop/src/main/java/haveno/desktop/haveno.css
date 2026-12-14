@@ -1459,6 +1459,27 @@ tree-table-view:focused {
     -fx-effect: none;
 }
 
+/* typed text ends before the caps lock hint */
+.login-password-field:caps-lock {
+    -fx-padding: 10 38 10 13;
+}
+
+.login-caps-lock {
+    -fx-background-color: -bs-color-gray-2;
+    -fx-background-radius: 5;
+    -fx-padding: 2 3 2 3;
+}
+
+.login-caps-lock > .glyph-icon {
+    -fx-fill: -bs-rd-font-dark;
+}
+
+/* login's primary action, sized to the password field above it */
+.action-button.login-unlock-button {
+    -fx-min-height: 38;
+    -fx-font-size: 1em;
+}
+
 /*******************************************************************************
  *                                                                             *
  * User agreement (startup wizard and TacWindow)                               *
@@ -2167,6 +2188,20 @@ textfield */
 .hyperlink.error {
      -fx-text-fill: -bs-rd-error-red;
      -fx-fill: -bs-rd-error-red;
+}
+
+/* quiet secondary action shown as plain text, underlined only for keyboard focus */
+.hyperlink.quiet-link {
+    -fx-underline: false;
+    -fx-text-fill: -bs-color-gray-6;
+}
+
+.hyperlink.quiet-link:hover {
+    -fx-text-fill: -bs-text-color;
+}
+
+.hyperlink.quiet-link:focus-visible {
+    -fx-underline: true;
 }
 
 /*******************************************************************************

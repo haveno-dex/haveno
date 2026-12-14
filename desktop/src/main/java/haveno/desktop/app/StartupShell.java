@@ -51,8 +51,8 @@ public class StartupShell extends StackPane {
 
     // logo size, fixed so the branding never shifts across the startup phases
     private static final double LOGO_FIT_WIDTH = 450;
-    // match the password prompt's height so progress screens preserve its centered position
-    private static final double CONTENT_HEIGHT = 140;
+    // fits the password prompt so progress screens preserve its centered position
+    private static final double CONTENT_HEIGHT = 172;
     // slim landscape logo shown while tall content like the first-run wizard needs the vertical space
     private static final double COMPACT_LOGO_FIT_WIDTH = 190;
 
