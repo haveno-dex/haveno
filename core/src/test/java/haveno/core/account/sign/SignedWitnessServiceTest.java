@@ -21,12 +21,14 @@ package haveno.core.account.sign;
 import com.google.common.base.Charsets;
 import haveno.common.crypto.CryptoException;
 import haveno.common.crypto.Encryption;
+import haveno.common.crypto.Hash;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.crypto.Sig;
 import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitness;
 import haveno.core.filter.FilterManager;
+import haveno.core.offer.OfferUtil;
 import haveno.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
 import haveno.network.p2p.P2PService;
 import haveno.network.p2p.storage.payload.PersistableNetworkPayload;
@@ -199,6 +201,32 @@ public class SignedWitnessServiceTest {
                 attackerPubKey, witnessOwner3PubKey, date3, tradeAmount3));
         assertTrue(signedWitnessService.isSignedAccountAgeWitness(aew2));
         assertFalse(signedWitnessService.isSignedAccountAgeWitness(aew3));
+    }
+
+    @Test
+    public void testSignaturesOfOtherDataCannotCreateSigners() throws Exception {
+        signedWitnessService.addToMap(new SignedWitness(ARBITRATOR, account1DataHash, signature1,
+                signer1PubKey, witnessOwner1PubKey, date1, tradeAmount1));
+        // a signer signs the hash of each storage entry and the id of an offer it takes, and an arbitrator its storage key at registration
+        byte[] entryHash = Hash.getSha256Hash(new byte[]{1});
+        byte[] offerId = OfferUtil.getRandomOfferId().getBytes(Charsets.UTF_8);
+        KeyPair attacker = Sig.generateKeyPair();
+        byte[] attackerPubKey = Sig.getPublicKeyBytes(attacker.getPublic());
+        for (SignedWitness replay : List.of(
+                new SignedWitness(TRADE, entryHash, Sig.sign(peer1KeyPair.getPrivate(), entryHash),
+                        signer2PubKey, attackerPubKey, date2, tradeAmount2),
+                new SignedWitness(TRADE, offerId, Sig.sign(peer1KeyPair.getPrivate(), offerId),
+                        signer2PubKey, attackerPubKey, date2, tradeAmount2),
+                new SignedWitness(ARBITRATOR, witnessOwner1PubKey,
+                        arbitrator1Key.signMessage(Utilities.encodeToHex(witnessOwner1PubKey)).getBytes(Charsets.UTF_8),
+                        signer1PubKey, attackerPubKey, date2, tradeAmount2))) {
+            assertFalse(signedWitnessService.verifySignature(replay));
+            signedWitnessService.addToMap(replay);
+        }
+        signedWitnessService.addToMap(new SignedWitness(TRADE, account3DataHash, Sig.sign(attacker.getPrivate(), account3DataHash),
+                attackerPubKey, witnessOwner3PubKey, date3, tradeAmount3));
+        assertFalse(signedWitnessService.isSignedAccountAgeWitness(aew3));
+        assertTrue(signedWitnessService.isSignedAccountAgeWitness(aew1));
     }
 
     @Test
