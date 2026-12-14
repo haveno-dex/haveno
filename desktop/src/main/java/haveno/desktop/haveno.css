@@ -1114,6 +1114,10 @@ tree-table-view:focused {
     -fx-background-color: -bs-wizard-backdrop;
 }
 
+.splash-title {
+    -fx-font-family: "IBM Plex Sans Medium";
+}
+
 /* startup sync progress: slim flat pill in the hero accent */
 .splash-progress {
     -fx-indeterminate-bar-length: 120;
