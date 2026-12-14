@@ -650,14 +650,13 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         model.getXmrSplashStatus().addListener(xmrSplashStatusListener);
         xmrSplashStatusListener.changed(null, null, model.getXmrSplashStatus().get());
 
-        // title with the synced icon, progress at the far end
-        Region progressSpacer = new Region();
-        HBox.setHgrow(progressSpacer, Priority.ALWAYS);
+        // title with the synced icon or the progress, centered above the bar
+        xmrSplashProgress.managedProperty().bind(xmrSplashProgress.textProperty().isNotEmpty());
         HBox blockchainSyncBox = new HBox();
         blockchainSyncBox.setSpacing(10);
         blockchainSyncBox.setAlignment(Pos.CENTER);
         blockchainSyncBox.setMaxWidth(STARTUP_STATUS_WIDTH);
-        blockchainSyncBox.getChildren().addAll(xmrSplashInfo, xmrSyncIcon, progressSpacer, xmrSplashProgress);
+        blockchainSyncBox.getChildren().addAll(xmrSplashInfo, xmrSyncIcon, xmrSplashProgress);
 
         // title and detail are shown with the bar
         blockchainSyncBox.visibleProperty().bind(xmrSyncIndicator.visibleProperty());
