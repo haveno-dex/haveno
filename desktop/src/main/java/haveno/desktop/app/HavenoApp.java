@@ -28,6 +28,7 @@ import com.google.common.base.Joiner;
 import com.google.inject.Injector;
 import com.google.inject.Key;
 import com.google.inject.name.Names;
+import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
@@ -66,8 +67,10 @@ import haveno.desktop.main.overlays.windows.SendAlertMessageWindow;
 import haveno.desktop.main.overlays.windows.ShowWalletDataWindow;
 import haveno.desktop.main.overlays.windows.TacContent;
 import haveno.desktop.main.overlays.windows.WalletPasswordWindow;
+import haveno.desktop.util.Accessibility;
 import haveno.desktop.util.CssTheme;
 import haveno.desktop.util.DisplayUtils;
+import haveno.desktop.util.FormBuilder;
 import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.ImageUtil;
 import haveno.desktop.util.Transitions;
@@ -82,9 +85,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import javafx.application.Application;
-import javafx.beans.binding.Bindings;
-import javafx.beans.binding.NumberBinding;
+import javafx.application.Platform;
 import javafx.beans.value.ChangeListener;
+import javafx.css.PseudoClass;
 import javafx.geometry.BoundingBox;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -96,9 +99,9 @@ import javafx.scene.control.Hyperlink;
 import javafx.scene.control.Label;
 import javafx.scene.control.PasswordField;
 import javafx.scene.control.Separator;
+import javafx.scene.control.Tooltip;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -431,11 +434,11 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
 
     // the password prompt shown in the startup shell's content slot
     private void showLoginContent(PasswordHandler passwordHandler, Runnable onQuit) {
+        double fieldWidth = 340;
 
         PasswordField passwordField = new PasswordField();
         passwordField.setPromptText(Res.get("password.enterPassword"));
         passwordField.setAccessibleHelp(Res.get("password.enterPassword")); // expose the prompt to screen readers
-        passwordField.setMaxWidth(340);
         passwordField.getStyleClass().add("login-password-field");
         // PasswordField blocks cut/copy for security; allow ctrl/cmd+x to clear the selection (without clipboard)
         passwordField.addEventFilter(KeyEvent.KEY_PRESSED, event -> {
@@ -445,6 +448,25 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
                 event.consume();
             }
         });
+
+        // caps lock hint inside the field's right edge, shown while the focused field would type capitals
+        Label capsLockHint = new Label();
+        capsLockHint.setGraphic(FormBuilder.getIcon(MaterialDesignIcon.APPLE_KEYBOARD_CAPS, "1.1em"));
+        capsLockHint.getStyleClass().add("login-caps-lock");
+        capsLockHint.setTooltip(new Tooltip(Res.get("password.capsLockOn")));
+        Accessibility.nameFromTooltip(capsLockHint);
+        capsLockHint.setVisible(false);
+        Runnable updateCapsLockHint = () -> {
+            boolean capsLock = passwordField.isFocused() && Platform.isKeyLocked(KeyCode.CAPS).orElse(false);
+            capsLockHint.setVisible(capsLock);
+            passwordField.pseudoClassStateChanged(PseudoClass.getPseudoClass("caps-lock"), capsLock); // keeps text clear of the hint
+        };
+        // polled since the lock state can change without a key event
+        Timer capsLockTimer = UserThread.runPeriodically(updateCapsLockHint, 100, TimeUnit.MILLISECONDS);
+        StackPane fieldBox = new StackPane(passwordField, capsLockHint);
+        fieldBox.setMaxWidth(fieldWidth);
+        StackPane.setAlignment(capsLockHint, Pos.CENTER_RIGHT);
+        StackPane.setMargin(capsLockHint, new Insets(0, 9, 0, 0));
 
         Label statusLabel = new AutoTooltipLabel();
         statusLabel.setMinHeight(24);
@@ -463,15 +485,13 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
             statusLabel.setText(message);
         };
 
+        // one primary action as wide as the field, with shut down as a quiet link below it
         Button unlockButton = new AutoTooltipButton(Res.get("shared.unlock"));
         unlockButton.setDefaultButton(true);
-        unlockButton.getStyleClass().add("action-button");
-        Button quitButton = new AutoTooltipButton(Res.get("shared.shutDown"));
-
-        // size both buttons to the wider label so they match, adapting to whatever the translated text is
-        NumberBinding buttonWidth = Bindings.max(unlockButton.widthProperty(), quitButton.widthProperty());
-        unlockButton.minWidthProperty().bind(buttonWidth);
-        quitButton.minWidthProperty().bind(buttonWidth);
+        unlockButton.getStyleClass().addAll("action-button", "login-unlock-button");
+        unlockButton.setMaxWidth(fieldWidth);
+        Hyperlink quitButton = new Hyperlink(Res.get("shared.shutDown"));
+        quitButton.getStyleClass().add("quiet-link");
 
         Consumer<Boolean> setControlsDisabled = disabled -> {
             passwordField.setDisable(disabled);
@@ -516,12 +536,8 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
             }
         });
 
-        HBox buttonBox = new HBox(10, unlockButton, quitButton);
-        buttonBox.setAlignment(Pos.CENTER);
-
-        VBox contentBox = new VBox(15, passwordField, buttonBox, statusLabel);
+        VBox contentBox = new VBox(15, fieldBox, unlockButton, quitButton, statusLabel);
         contentBox.setAlignment(Pos.TOP_CENTER);
-        VBox.setMargin(buttonBox, new Insets(15, 0, 0, 0));
         startupShell.setContent(contentBox);
 
         Label helpTitle = new AutoTooltipLabel(Res.get("password.startup.help.title"));
@@ -557,7 +573,10 @@ public class HavenoApp extends Application implements UncaughtExceptionHandler {
         };
         stage.focusedProperty().addListener(windowFocusListener);
         contentBox.sceneProperty().addListener((observable, oldScene, newScene) -> {
-            if (newScene == null) stage.focusedProperty().removeListener(windowFocusListener);
+            if (newScene == null) {
+                stage.focusedProperty().removeListener(windowFocusListener);
+                capsLockTimer.stop();
+            }
         });
     }
 
