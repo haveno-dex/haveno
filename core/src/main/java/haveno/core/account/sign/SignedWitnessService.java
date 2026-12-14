@@ -541,6 +541,8 @@ public class SignedWitnessService {
     }
 
     public boolean verifySignature(SignedWitness signedWitness) {
+        // the same keys sign other data, like an offer id or a 32 byte storage entry hash, which must not verify as a witness
+        if (signedWitness.getAccountAgeWitnessHash().length != 20) return false;
         if (signedWitness.isSignedByArbitrator()) {
             return verifySignatureWithECKey(signedWitness);
         } else {
