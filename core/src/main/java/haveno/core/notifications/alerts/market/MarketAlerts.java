@@ -118,7 +118,7 @@ public class MarketAlerts {
         String currencyCode = offer.getCounterCurrencyCode();
         MarketPrice marketPrice = priceFeedService.getMarketPrice(currencyCode);
         Price offerPrice = offer.getPrice();
-        if (marketPrice != null && offerPrice != null) {
+        if (marketPrice != null && marketPrice.isRecentExternalPriceAvailable() && offerPrice != null) {
             boolean isSellOffer = offer.getDirection() == OfferDirection.SELL;
             String shortOfferId = offer.getShortId();
             String alertId = getAlertId(offer);
