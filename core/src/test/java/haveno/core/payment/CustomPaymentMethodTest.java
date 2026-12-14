@@ -70,6 +70,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 public class CustomPaymentMethodTest {
@@ -334,7 +335,6 @@ public class CustomPaymentMethodTest {
         MarketAlertFilter otherName = new MarketAlertFilter(newAccount("Airtel Money", "KES"), 10000, true);
         MarketAlertFilter otherCurrency = new MarketAlertFilter(newAccount("Orange Money", "TZS"), 10000, true);
         when(user.getMarketAlertFilters()).thenReturn(List.of(matching, otherName, otherCurrency));
-        when(prices.getMarketPrice("KES")).thenReturn(new MarketPrice("KES", 1, 0, true));
         when(notifications.sendMessage(any())).thenReturn(true);
         var constructor = MarketAlerts.class.getDeclaredConstructor(OfferBookService.class, MobileNotificationService.class,
                 User.class, PriceFeedService.class, KeyRing.class);
@@ -346,6 +346,14 @@ public class CustomPaymentMethodTest {
         Offer offer = spy(offer("KES", PaymentMethod.CUSTOM_ID, "orange-money"));
         doReturn(false).when(offer).isMyOffer(any());
 
+        when(prices.getMarketPrice("KES")).thenReturn(new MarketPrice("KES", 1, System.currentTimeMillis(), false));
+        listener.getValue().onAdded(offer);
+        when(prices.getMarketPrice("KES")).thenReturn(new MarketPrice("KES", 1, 0, true));
+        listener.getValue().onAdded(offer);
+        verifyNoInteractions(notifications);
+        assertTrue(matching.getAlertIds().isEmpty());
+
+        when(prices.getMarketPrice("KES")).thenReturn(new MarketPrice("KES", 1, System.currentTimeMillis(), true));
         listener.getValue().onAdded(offer);
 
         ArgumentCaptor<MobileMessage> message = ArgumentCaptor.forClass(MobileMessage.class);
