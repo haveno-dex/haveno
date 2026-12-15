@@ -227,6 +227,7 @@ public class XmrWalletService extends XmrWalletBase {
     private volatile List<MoneroTxWallet> cachedTxs; // replaced rather than mutated so readers can iterate without the wallet lock
     private boolean isInitializingWallet;
     private final ReadOnlyBooleanWrapper passwordRecoveryRequired = new ReadOnlyBooleanWrapper();
+    private final ReadOnlyBooleanWrapper proxyInUse = new ReadOnlyBooleanWrapper();
 
     private static final Object WALLET_HEIGHT_MONITOR_LOCK = new Object();
     private static final long WALLET_HEIGHT_MONITOR_PERIOD_SEC = 1200; // request connection change if wallet height is not updated within this period
@@ -2142,6 +2143,7 @@ public class XmrWalletService extends XmrWalletBase {
             config.setServer(connection);
             walletFull = MoneroWalletFull.createWallet(config);
             walletFull.getDaemonConnection().setPrintStackTrace(PRINT_RPC_STACK_TRACE);
+            updateProxyInUse(config.getPath(), connection);
             log.info("Done creating full wallet " + Utilities.redactSensitiveInfo(config.getPath()) + " in " + (System.currentTimeMillis() - time) + " ms");
             return walletFull;
         } catch (Exception e) {
@@ -2179,6 +2181,7 @@ public class XmrWalletService extends XmrWalletBase {
             }
             walletFull.setDaemonConnection(connection, config.isTrustedDaemon());
             if (walletFull.getDaemonConnection() != null) walletFull.getDaemonConnection().setPrintStackTrace(PRINT_RPC_STACK_TRACE);
+            updateProxyInUse(config.getPath(), connection);
             log.debug("Done opening full wallet " + Utilities.redactSensitiveInfo(config.getPath()));
             return walletFull;
         } catch (Throwable e) {
@@ -2226,6 +2229,7 @@ public class XmrWalletService extends XmrWalletBase {
             walletRpc.createWallet(config);
             setDaemonConnection(walletRpc, connection, trustDaemon);
             walletRpc.getDaemonConnection().setPrintStackTrace(PRINT_RPC_STACK_TRACE);
+            updateProxyInUse(config.getPath(), connection);
             log.info("Done creating RPC wallet " + config.getPath() + " in " + (System.currentTimeMillis() - time) + " ms");
             return walletRpc;
         } catch (Exception e) {
@@ -2268,6 +2272,7 @@ public class XmrWalletService extends XmrWalletBase {
             }
             setDaemonConnection(walletRpc, connection, trustDaemon);
             walletRpc.getDaemonConnection().setPrintStackTrace(PRINT_RPC_STACK_TRACE);
+            updateProxyInUse(config.getPath(), connection);
             log.debug("Done opening RPC wallet " + config.getPath());
             return walletRpc;
         } catch (Throwable e) {
@@ -2298,6 +2303,17 @@ public class XmrWalletService extends XmrWalletBase {
 
     public ReadOnlyBooleanProperty passwordRecoveryRequiredProperty() {
         return passwordRecoveryRequired.getReadOnlyProperty();
+    }
+
+    public ReadOnlyBooleanProperty proxyInUseProperty() {
+        return proxyInUse.getReadOnlyProperty();
+    }
+
+    // report the main wallet's route only after it has applied the connection
+    private void updateProxyInUse(String walletPath, MoneroRpcConnection connection) {
+        if (!MONERO_WALLET_NAME.equals(getWalletName(walletPath))) return;
+        boolean inUse = connection.getProxyUri() != null;
+        UserThread.execute(() -> proxyInUse.set(inUse));
     }
 
     /** Install monero-wallet-rpc from resources if missing, or if updating and the resource differs. */
@@ -2399,6 +2415,7 @@ public class XmrWalletService extends XmrWalletBase {
                 return; // wallet re-initializes off thread
             } else {
                 setDaemonConnection(wallet, connection, xmrConnectionService.isTrustedDaemon());
+                updateProxyInUse(MONERO_WALLET_NAME, connection);
             }
 
             // update poll period
