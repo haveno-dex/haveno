@@ -127,9 +127,10 @@ public class WalletAppSetup {
                 xmrConnectionService.numUpdatesProperty(), // receives notification of any connection update
                 xmrWalletService.downloadPercentageProperty(),
                 xmrWalletService.walletHeightProperty(),
+                xmrWalletService.proxyInUseProperty(),
                 walletServiceException,
                 xmrConnectionService.getConnectionServiceErrorMsg(),
-                (numConnectionUpdates, walletDownloadPercentage, walletHeight, exception, errorMsg) -> {
+                (numConnectionUpdates, walletDownloadPercentage, walletHeight, proxyInUse, exception, errorMsg) -> {
                     String result;
                     if (exception == null && errorMsg == null) {
                         
@@ -158,14 +159,14 @@ public class WalletAppSetup {
                             Long appliedWalletHeight = walletHeight == null || ((Long) walletHeight) <= 1 ? 0 : (Long) walletHeight;
                             String walletHeightAsString = String.valueOf(appliedWalletHeight);
                             if (walletDownloadPercentageD >= 1 || xmrWalletService.wasWalletSynced()) {
-                                String network = getXmrWalletNetworkAsString();
+                                String network = getXmrWalletNetworkAsString(proxyInUse);
                                 String synchronizedWith = Res.get("mainView.footer.xmrInfo.syncedWith", network, walletHeightAsString);
                                 String feeInfo = ""; // TODO: feeService.isFeeAvailable() returns true, disable
                                 result = Res.get("mainView.footer.xmrInfo", synchronizedWith, feeInfo);
                                 setXmrSplashStatus(Res.get("mainView.splash.walletSynced"), 1, "", Res.get("settings.net.block", walletHeightAsString), network);
                                 downloadCompleteHandler.run();
                             } else if (walletDownloadPercentageD >= 0) {
-                                String network = getXmrWalletNetworkAsString();
+                                String network = getXmrWalletNetworkAsString(proxyInUse);
                                 long blocksRemaining = xmrWalletService.blocksRemainingProperty().get();
                                 if (blocksRemaining < 0) blocksRemaining = bestChainHeight == null ? 0 : Math.max(0, bestChainHeight - Math.max(appliedWalletHeight, 1)); // estimate from chain tip until the wallet reports its height
                                 boolean hasProgress = blocksRemaining > 0 || walletDownloadPercentageD > 0;
@@ -301,11 +302,11 @@ public class WalletAppSetup {
         return Res.get(config.baseCurrencyNetwork.name()) + postFix;
     }
 
-    private String getXmrWalletNetworkAsString() {
+    private String getXmrWalletNetworkAsString(boolean proxyInUse) {
         String postFix;
         if (xmrConnectionService.isConnectionLocalHost())
             postFix = " " + Res.get("mainView.footer.localhostMoneroNode");
-        else if (xmrWalletService.isProxyApplied())
+        else if (proxyInUse)
             postFix = " " + Res.get("mainView.footer.usingTor");
         else
             postFix = " " + Res.get("mainView.footer.clearnet");
