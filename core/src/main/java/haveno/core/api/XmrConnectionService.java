@@ -19,6 +19,7 @@ package haveno.core.api;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import com.runjva.sourceforge.jsocks.protocol.Socks5Proxy;
 import haveno.common.ThreadUtils;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
@@ -134,6 +135,7 @@ public final class XmrConnectionService {
     private final StringProperty connectionServiceErrorMsg = new SimpleStringProperty();
     private final LongProperty numUpdates = new SimpleLongProperty(0);
     private Socks5ProxyProvider socks5ProxyProvider;
+    private volatile String proxyHostAndPort; // SOCKS proxy address as last obtained
 
     private boolean isInitialized;
     private boolean pollInProgress;
@@ -259,9 +261,10 @@ public final class XmrConnectionService {
     // when stream isolation is enabled, a deterministic SOCKS5 credential per isolation id
     // gives each wallet its own Tor circuit (IsolateSOCKSAuth) without churning circuits
     public String getProxyUri(String isolationId) {
-        if (socks5ProxyProvider.getSocks5Proxy() == null) return null;
-        String host = socks5ProxyProvider.getSocks5Proxy().getInetAddress().getHostAddress();
-        String hostAndPort = NetworkUtils.formatHostAndPort(host, socks5ProxyProvider.getSocks5Proxy().getPort());
+        Socks5Proxy proxy = socks5ProxyProvider.getSocks5Proxy();
+        if (proxy != null) proxyHostAndPort = NetworkUtils.formatHostAndPort(proxy.getInetAddress().getHostAddress(), proxy.getPort());
+        String hostAndPort = proxyHostAndPort; // kept if a later lookup fails, so a connection that must use Tor is not set without a proxy
+        if (hostAndPort == null) return null;
         if (isolationId == null || !config.xmrStreamIsolation) return "socks5://" + hostAndPort; // monero defaults to socks4a, which cannot reach ipv6
         String credential = Utilities.encodeToHex(Hash.getSha256Hash(isolationId)).substring(0, 16);
         return "socks5://" + credential + ":" + credential + "@" + hostAndPort;
