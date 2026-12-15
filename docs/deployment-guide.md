@@ -357,7 +357,7 @@ Arbitrators can manually sign payment accounts. First open the desktop UI.
 
 ### Sign payment account after trade is completed
 
-1. Go to Portfolio > History > open trade details > click 'DETAIL DATA' button.
+1. Go to Trades > History > open trade details > click 'DETAIL DATA' button.
 2. Copy the `<witness hash>,<pub key hash>` string for the buyer or seller.
 3. Go to Account > `ctrl + i` > `ctrl + p`.
 5. Paste the buyer or seller's `<witness hash>,<pub key hash>` string.
