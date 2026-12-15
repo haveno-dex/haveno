@@ -104,7 +104,8 @@ public class SendDepositRequest extends TradeTask {
                     @Override
                     public void onFault(String errorMessage) {
                         log.error("Sending {} failed: uid={}; peer={}; error={}", request.getClass().getSimpleName(), trade.getArbitrator().getNodeAddress(), trade.getId(), errorMessage);
-                        appendToErrorMessage("Sending message failed: message=" + request + "\nerrorMessage=" + errorMessage);
+                        // the error is sent to the peer in a nack, so it names the request without its deposit tx
+                        appendToErrorMessage("Sending message failed: message=" + request.getClass().getSimpleName() + "\nerrorMessage=" + errorMessage);
                         failed();
                     }
                 });
