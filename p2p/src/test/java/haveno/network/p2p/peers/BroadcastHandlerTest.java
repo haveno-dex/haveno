@@ -45,6 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -204,11 +205,67 @@ public class BroadcastHandlerTest {
         }
     }
 
+    @Test
+    public void testSkippedPeerAfterTheOthersSucceededConfirms() {
+        try (BroadcastFixture fixture = new BroadcastFixture(3)) {
+            BroadcastMessage statistics = mock(BroadcastMessage.class);
+            BroadcastHandler.Listener listener = mock(BroadcastHandler.Listener.class);
+            fixture.connections.forEach(connection -> when(connection.testCapability(statistics)).thenReturn(true));
+            List<Runnable> delayedSends = new ArrayList<>();
+            fixture.userThread.when(() -> UserThread.runAfterRandomDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
+                    .thenAnswer(invocation -> {
+                        delayedSends.add(invocation.getArgument(0, Runnable.class));
+                        return mock(Timer.class);
+                    });
+            fixture.broadcast(statistics, listener);
+            fixture.flush();
+            delayedSends.remove(0).run();
+            delayedSends.remove(0).run();
+            new ArrayList<>(fixture.sends.keySet()).forEach(connection -> fixture.sends.get(connection).set(connection));
+            verify(listener, never()).onSufficientlyBroadcast(any());
+            // the third connection closes before its send, so both remaining peers got the message
+            fixture.connections.stream().filter(connection -> !fixture.sends.containsKey(connection)).forEach(connection -> when(connection.isStopped()).thenReturn(true));
+            delayedSends.remove(0).run();
+            verify(listener, times(1)).onSufficientlyBroadcast(any());
+            verify(listener, never()).onNotSufficientlyBroadcast(any(Integer.class), any(Integer.class));
+        }
+    }
+
+    @Test
+    public void testFailingListenerDoesNotKeepTheNextRequestFromItsResult() {
+        try (BroadcastFixture fixture = new BroadcastFixture(3)) {
+            BroadcastMessage statistics = mock(BroadcastMessage.class);
+            BroadcastMessage refresh = mock(BroadcastMessage.class);
+            BroadcastHandler.Listener failingListener = mock(BroadcastHandler.Listener.class);
+            BroadcastHandler.Listener listener = mock(BroadcastHandler.Listener.class);
+            doThrow(new IllegalStateException("listener failed")).when(failingListener).onSufficientlyBroadcast(any());
+            fixture.connections.forEach(connection -> when(connection.testCapability(any())).thenReturn(true));
+            List<Runnable> delayedSends = new ArrayList<>();
+            fixture.userThread.when(() -> UserThread.runAfterRandomDelay(any(Runnable.class), anyLong(), anyLong(), any(TimeUnit.class)))
+                    .thenAnswer(invocation -> {
+                        delayedSends.add(invocation.getArgument(0, Runnable.class));
+                        return mock(Timer.class);
+                    });
+            fixture.broadcast(statistics, failingListener);
+            fixture.broadcast(refresh, listener);
+            fixture.flush();
+            delayedSends.remove(0).run();
+            delayedSends.remove(0).run();
+            new ArrayList<>(fixture.sends.keySet()).forEach(connection -> fixture.sends.get(connection).set(connection));
+            fixture.connections.stream().filter(connection -> !fixture.sends.containsKey(connection)).forEach(connection -> when(connection.isStopped()).thenReturn(true));
+            delayedSends.remove(0).run();
+            verify(failingListener, times(1)).onSufficientlyBroadcast(any());
+            verify(listener, times(1)).onSufficientlyBroadcast(any());
+            verify(fixture.peerManager, times(1)).removeListener(any());
+        }
+    }
+
     private static class BroadcastFixture implements AutoCloseable {
         private final NetworkNode networkNode = mock(NetworkNode.class);
         private final List<Connection> connections = new ArrayList<>();
         private final Map<Connection, SettableFuture<Connection>> sends = new HashMap<>();
         private final MockedStatic<UserThread> userThread = mockStatic(UserThread.class);
+        private final PeerManager peerManager = mock(PeerManager.class);
         private final Broadcaster broadcaster;
 
         private BroadcastFixture(int numConnections) {
@@ -232,7 +289,7 @@ public class BroadcastHandlerTest {
                         invocation.getArgument(0, Runnable.class).run();
                         return mock(Timer.class);
                     });
-            broadcaster = new Broadcaster(networkNode, mock(PeerManager.class), 12);
+            broadcaster = new Broadcaster(networkNode, peerManager, 12);
         }
 
         private void broadcast(BroadcastMessage message, BroadcastHandler.Listener listener) {

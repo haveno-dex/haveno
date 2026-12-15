@@ -89,6 +89,9 @@ public class BroadcastHandler implements PeerManager.Listener {
     // Successful sends per request, as a peer's bundle excludes requests it originated or lacks the capability for.
     private final Map<Broadcaster.BroadcastRequest, Integer> numOfCompletedBroadcastsByRequest = Collections.synchronizedMap(new IdentityHashMap<>());
     private final AtomicInteger numPeersForBroadcast = new AtomicInteger();
+    // Requests which were told that they are sufficiently broadcast, as each is told once.
+    private final Set<Broadcaster.BroadcastRequest> notifiedRequests = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()));
+    private volatile List<Broadcaster.BroadcastRequest> broadcastRequests = Collections.emptyList();
     @Nullable
     private Timer timeoutTimer;
     private final Set<SettableFuture<Connection>> sendMessageFutures = new CopyOnWriteArraySet<>();
@@ -116,6 +119,7 @@ public class BroadcastHandler implements PeerManager.Listener {
         if (broadcastRequests.isEmpty()) {
             return;
         }
+        this.broadcastRequests = broadcastRequests;
 
         // one connection per peer, which can hold an inbound and an outbound connection at once but counts as one recipient
         Set<NodeAddress> peers = new HashSet<>();
@@ -336,6 +340,7 @@ public class BroadcastHandler implements PeerManager.Listener {
             // consider the message was sufficiently broadcast.
             broadcastRequests.stream()
                     .filter(broadcastRequest -> numOfCompletedBroadcastsByRequest.merge(broadcastRequest, 1, Integer::sum) == numOfCompletedBroadcastsTarget)
+                    .filter(notifiedRequests::add)
                     .map(Broadcaster.BroadcastRequest::getListener)
                     .filter(Objects::nonNull)
                     .forEach(listener -> listener.onSufficientlyBroadcast(broadcastRequests));
@@ -358,8 +363,29 @@ public class BroadcastHandler implements PeerManager.Listener {
 
     private void checkForCompletion() {
         if (numOfCompletedBroadcasts.get() + numOfFailedBroadcasts.get() == numPeersForBroadcast.get()) {
+            notifySufficientlyBroadcastRequests();
             cleanup();
         }
+    }
+
+    // A skipped peer lowers the target after the sends were counted, so a request which meets it now is told here.
+    private void notifySufficientlyBroadcastRequests() {
+        if (stopped.get()) {
+            return;
+        }
+
+        int numOfCompletedBroadcastsTarget = Math.max(1, Math.min(numPeersForBroadcast.get(), 3));
+        broadcastRequests.stream()
+                .filter(broadcastRequest -> numOfCompletedBroadcastsByRequest.getOrDefault(broadcastRequest, 0) >= numOfCompletedBroadcastsTarget)
+                .filter(notifiedRequests::add)
+                .filter(broadcastRequest -> broadcastRequest.getListener() != null)
+                .forEach(broadcastRequest -> {
+                    try {
+                        broadcastRequest.getListener().onSufficientlyBroadcast(Collections.singletonList(broadcastRequest));
+                    } catch (Exception e) {
+                        log.warn("Broadcast listener failed", e);
+                    }
+                });
     }
 
     private void cleanup() {
