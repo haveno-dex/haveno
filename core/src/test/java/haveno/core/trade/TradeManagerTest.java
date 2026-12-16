@@ -1,0 +1,129 @@
+/*
+ * This file is part of Haveno.
+ *
+ * Haveno is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Haveno is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Haveno. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package haveno.core.trade;
+
+import haveno.common.ThreadUtils;
+import haveno.common.crypto.KeyRing;
+import haveno.common.handlers.ErrorMessageHandler;
+import haveno.common.handlers.ResultHandler;
+import haveno.common.persistence.PersistenceManager;
+import haveno.core.api.CoreNotificationService;
+import haveno.core.offer.Offer;
+import haveno.core.trade.failed.FailedTradesManager;
+import haveno.core.trade.handlers.TradeResultHandler;
+import haveno.core.trade.protocol.BuyerAsTakerProtocol;
+import haveno.core.trade.protocol.ProcessModelServiceProvider;
+import haveno.core.user.User;
+import haveno.network.p2p.P2PService;
+import javafx.collections.FXCollections;
+import org.junit.jupiter.api.Test;
+import org.mockito.MockedConstruction;
+import org.mockito.MockedStatic;
+
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
+
+public class TradeManagerTest {
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testTakeOfferKeepsItsChallengeAndReportsAnAvailableOffer() {
+        FailedTradesManager failedTrades = mock(FailedTradesManager.class);
+        when(failedTrades.getObservableList()).thenReturn(FXCollections.observableArrayList());
+        when(failedTrades.getTradeById(anyString())).thenReturn(Optional.empty());
+        ClosedTradableManager closedTrades = mock(ClosedTradableManager.class);
+        when(closedTrades.getTradableById(anyString())).thenReturn(Optional.empty());
+        Offer offer = mock(Offer.class, RETURNS_DEEP_STUBS);
+        when(offer.getId()).thenReturn("offer");
+        when(offer.getState()).thenReturn(Offer.State.AVAILABLE);
+        when(offer.getChallenge()).thenReturn("first");
+        doAnswer(invocation -> {
+            ((ResultHandler) invocation.getArgument(1)).handleResult();
+            return null;
+        }).when(offer).checkOfferAvailability(any(), any(), any());
+        TradeResultHandler result = mock(TradeResultHandler.class);
+        ErrorMessageHandler error = mock(ErrorMessageHandler.class);
+        List<Object> challenges = new ArrayList<>();
+        AtomicInteger available = new AtomicInteger();
+        TradeManager originalTradeManager = HavenoUtils.tradeManager;
+        CoreNotificationService originalNotificationService = HavenoUtils.notificationService;
+        try (MockedStatic<ThreadUtils> threads = mockStatic(ThreadUtils.class);
+             MockedConstruction<BuyerAsTakerTrade> trades = mockConstruction(BuyerAsTakerTrade.class, withSettings().defaultAnswer(RETURNS_DEEP_STUBS), (trade, context) -> {
+                 challenges.add(context.arguments().get(context.arguments().size() - 1));
+                 when(trade.getId()).thenReturn("offer");
+                 when(trade.getUid()).thenReturn("uid");
+             });
+             MockedConstruction<BuyerAsTakerProtocol> protocols = mockConstruction(BuyerAsTakerProtocol.class)) {
+            TradeManager manager = new TradeManager(mock(User.class, RETURNS_DEEP_STUBS), mock(KeyRing.class), null, null, null, null, null,
+                    closedTrades, failedTrades, mock(P2PService.class), null, null, null, null, null, null,
+                    mock(ProcessModelServiceProvider.class, RETURNS_DEEP_STUBS), null, mock(PersistenceManager.class), null);
+
+            // the next take of the offer writes its challenge once this take reports the offer as available
+            ResultHandler offerAvailable = () -> {
+                available.incrementAndGet();
+                when(offer.getChallenge()).thenReturn("second");
+            };
+
+            // the report comes before the trade creation is queued, so a queue which rejects it cannot hold it back
+            threads.when(() -> ThreadUtils.execute(any(Runnable.class), eq("offer"))).thenThrow(new RejectedExecutionException());
+            assertThrows(RejectedExecutionException.class, () -> manager.onTakeOffer(BigInteger.ONE, BigInteger.ONE, offer, "account", true, true, offerAvailable, result, error));
+            assertEquals(1, available.get());
+
+            // the trade is created with the challenge the take started with
+            when(offer.getChallenge()).thenReturn("first");
+            threads.when(() -> ThreadUtils.execute(any(Runnable.class), eq("offer"))).thenAnswer(invocation -> {
+                ((Runnable) invocation.getArgument(0)).run();
+                return null;
+            });
+            manager.onTakeOffer(BigInteger.ONE, BigInteger.ONE, offer, "account", true, true, offerAvailable, result, error);
+            assertEquals(2, available.get());
+            assertEquals(List.of("first"), challenges);
+            verify(protocols.constructed().get(0)).onTakeOffer(any(), any());
+            verifyNoInteractions(error, result);
+
+            // an offer which is not available is reported through the error handler only
+            when(offer.getState()).thenReturn(Offer.State.NOT_AVAILABLE);
+            manager.onTakeOffer(BigInteger.ONE, BigInteger.ONE, offer, "account", true, true, offerAvailable, result, error);
+            verify(error).handleErrorMessage("Cannot take offer offer because it's not available, state=NOT_AVAILABLE");
+            assertEquals(2, available.get());
+            assertEquals(1, trades.constructed().size());
+        } finally {
+            HavenoUtils.tradeManager = originalTradeManager;
+            HavenoUtils.notificationService = originalNotificationService;
+        }
+    }
+}

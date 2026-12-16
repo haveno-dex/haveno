@@ -1123,12 +1123,15 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                             String paymentAccountId,
                             boolean useSavingsWallet,
                             boolean isTakerApiUser,
+                            ResultHandler offerAvailableHandler,
                             TradeResultHandler tradeResultHandler,
                             ErrorMessageHandler errorMessageHandler) {
 
         // check offer availability and create trade if available
+        String challenge = offer.getChallenge(); // the take keeps the challenge it starts with
         checkOfferAvailability(offer, isTakerApiUser, paymentAccountId, tradeAmount, () -> {
             if (offer.getState() == Offer.State.AVAILABLE) {
+                offerAvailableHandler.handleResult();
                 ThreadUtils.execute(() -> {
                     try {
 
@@ -1155,7 +1158,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                                     offer.getMakerNodeAddress(),
                                     P2PService.getMyNodeAddress(),
                                     null,
-                                    offer.getChallenge());
+                                    challenge);
                         } else {
                             trade = new BuyerAsTakerTrade(offer,
                                     tradeAmount,
@@ -1166,7 +1169,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                                     offer.getMakerNodeAddress(),
                                     P2PService.getMyNodeAddress(),
                                     null,
-                                    offer.getChallenge());
+                                    challenge);
                         }
                         trade.getProcessModel().setUseSavingsWallet(useSavingsWallet);
                         trade.getProcessModel().setFundsNeededForTrade(fundsNeededForTrade.longValueExact());
