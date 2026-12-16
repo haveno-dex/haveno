@@ -552,7 +552,7 @@ public class OfferBookService {
             for (Offer validOffer : new ArrayList<Offer>(validOffers)) {
                 if (validOffer.getId().equals(offerPayload.getId())) continue;
                 if (conflictsWith(offerPayload, validOffer.getOfferPayload())) {
-                    log.info("Removing offer superseded by more recent offer, old offerId={}, new offerId={}", validOffer.getId(), offerPayload.getId());
+                    log.debug("Removing offer superseded by more recent offer, old offerId={}, new offerId={}", validOffer.getId(), offerPayload.getId());
                     removeValidOffer(validOffer.getId());
                     replaceInvalidOffer(validOffer); // can become valid again, e.g. if the superseding offer is removed
                     announceOfferRemoved(validOffer);
