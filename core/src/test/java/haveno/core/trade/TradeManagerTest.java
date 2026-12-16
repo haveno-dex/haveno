@@ -24,6 +24,7 @@ import haveno.common.handlers.ResultHandler;
 import haveno.common.persistence.PersistenceManager;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.offer.Offer;
+import haveno.core.payment.PaymentAccount;
 import haveno.core.trade.failed.FailedTradesManager;
 import haveno.core.trade.handlers.TradeResultHandler;
 import haveno.core.trade.protocol.BuyerAsTakerProtocol;
@@ -41,6 +42,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -121,6 +123,59 @@ public class TradeManagerTest {
             verify(error).handleErrorMessage("Cannot take offer offer because it's not available, state=NOT_AVAILABLE");
             assertEquals(2, available.get());
             assertEquals(1, trades.constructed().size());
+        } finally {
+            HavenoUtils.tradeManager = originalTradeManager;
+            HavenoUtils.notificationService = originalNotificationService;
+        }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testTakeOfferAddsNoSecondTradeOfAnOffer() {
+        FailedTradesManager failedTrades = mock(FailedTradesManager.class);
+        when(failedTrades.getObservableList()).thenReturn(FXCollections.observableArrayList());
+        when(failedTrades.getTradeById(anyString())).thenReturn(Optional.empty());
+        ClosedTradableManager closedTrades = mock(ClosedTradableManager.class);
+        when(closedTrades.getTradableById(anyString())).thenReturn(Optional.empty());
+        Offer offer = mock(Offer.class, RETURNS_DEEP_STUBS);
+        when(offer.getId()).thenReturn("offer");
+        when(offer.getState()).thenReturn(Offer.State.AVAILABLE);
+        doAnswer(invocation -> {
+            ((ResultHandler) invocation.getArgument(1)).handleResult();
+            return null;
+        }).when(offer).checkOfferAvailability(any(), any(), any());
+        TradeResultHandler result = mock(TradeResultHandler.class);
+        ErrorMessageHandler error = mock(ErrorMessageHandler.class);
+        ErrorMessageHandler otherError = mock(ErrorMessageHandler.class);
+        AtomicReference<TradeManager> manager = new AtomicReference<>();
+        AtomicInteger takes = new AtomicInteger();
+
+        // another take of the offer creates and adds its trade after this take has checked for one and before it adds its own
+        User user = mock(User.class);
+        when(user.getPaymentAccount("account")).thenAnswer(invocation -> {
+            if (takes.incrementAndGet() == 1) manager.get().onTakeOffer(BigInteger.ONE, BigInteger.ONE, offer, "account", true, true, () -> {}, result, otherError);
+            return mock(PaymentAccount.class, RETURNS_DEEP_STUBS);
+        });
+        TradeManager originalTradeManager = HavenoUtils.tradeManager;
+        CoreNotificationService originalNotificationService = HavenoUtils.notificationService;
+        try (MockedStatic<ThreadUtils> threads = mockStatic(ThreadUtils.class);
+             MockedConstruction<BuyerAsTakerTrade> trades = mockConstruction(BuyerAsTakerTrade.class, withSettings().defaultAnswer(RETURNS_DEEP_STUBS), (trade, context) -> {
+                 when(trade.getId()).thenReturn("offer");
+                 when(trade.getUid()).thenReturn("uid" + context.getCount());
+             });
+             MockedConstruction<BuyerAsTakerProtocol> protocols = mockConstruction(BuyerAsTakerProtocol.class)) {
+            threads.when(() -> ThreadUtils.execute(any(Runnable.class), eq("offer"))).thenAnswer(invocation -> {
+                ((Runnable) invocation.getArgument(0)).run();
+                return null;
+            });
+            manager.set(new TradeManager(user, mock(KeyRing.class), null, null, null, null, null,
+                    closedTrades, failedTrades, mock(P2PService.class), null, null, null, null, null, null,
+                    mock(ProcessModelServiceProvider.class, RETURNS_DEEP_STUBS), null, mock(PersistenceManager.class), null));
+            manager.get().onTakeOffer(BigInteger.ONE, BigInteger.ONE, offer, "account", true, true, () -> {}, result, error);
+            assertEquals(2, trades.constructed().size());
+            assertEquals(List.of(trades.constructed().get(1)), manager.get().getOpenTrades());
+            verify(error).handleErrorMessage("Cannot create trade protocol because another trade of the offer is already open");
+            verifyNoInteractions(otherError);
         } finally {
             HavenoUtils.tradeManager = originalTradeManager;
             HavenoUtils.notificationService = originalNotificationService;
