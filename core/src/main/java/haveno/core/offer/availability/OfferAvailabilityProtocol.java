@@ -164,6 +164,12 @@ public class OfferAvailabilityProtocol {
 
     private synchronized void handleOfferAvailabilityResponse(OfferAvailabilityResponse message, NodeAddress peersNodeAddress) {
         if (canceled) return;
+
+        // a response which names a request this check did not send answers an earlier check of the offer
+        if (message.getRequestUid() != null && !model.getRequestUids().contains(message.getRequestUid())) {
+            log.warn("Ignoring OfferAvailabilityResponse to another request for offer {}", message.getOfferId());
+            return;
+        }
         log.info("Received OfferAvailabilityResponse from {} with offerId {} and uid {}",
                 peersNodeAddress, message.getOfferId(), message.getUid());
 

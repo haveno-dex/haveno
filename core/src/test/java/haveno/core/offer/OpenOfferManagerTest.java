@@ -25,6 +25,7 @@ import haveno.core.filter.FilterManager;
 import haveno.core.offer.messages.SignOfferRequest;
 import haveno.core.offer.messages.SignOfferResponse;
 import haveno.core.offer.messages.OfferAvailabilityRequest;
+import haveno.core.offer.messages.OfferAvailabilityResponse;
 import haveno.core.offer.placeoffer.PlaceOfferProtocol;
 import haveno.core.payment.payload.PaymentMethod;
 import haveno.core.provider.price.MarketPrice;
@@ -1824,6 +1825,21 @@ public class OpenOfferManagerTest {
     }
 
     @Test
+    public void testAvailabilityResponseNamesItsRequest() throws Exception {
+        try (SigningRequestContext context = new SigningRequestContext()) {
+            when(context.p2p.isBootstrapped()).thenReturn(true);
+            when(context.connectionService.isSyncedWithinTolerance()).thenReturn(true);
+            when(context.connectionService.isConnected()).thenReturn(true);
+            OfferAvailabilityRequest request = new OfferAvailabilityRequest("unknown", context.makerKeys, 0, false, null);
+            DecryptedMessageWithPubKey message = mock(DecryptedMessageWithPubKey.class);
+            when(message.getNetworkEnvelope()).thenReturn(request);
+            context.manager.onDirectMessage(message, context.maker);
+            verify(context.p2p).sendEncryptedDirectMessage(eq(context.maker), eq(context.makerKeys),
+                    argThat(envelope -> envelope instanceof OfferAvailabilityResponse && request.getUid().equals(((OfferAvailabilityResponse) envelope).getRequestUid())), any());
+        }
+    }
+
+    @Test
     public void testSigningQueueIsBoundedAndShutdownSkipsQueuedRequests() throws Exception {
         CountDownLatch release = new CountDownLatch(1);
         try (SigningRequestContext context = new SigningRequestContext()) {
@@ -2024,6 +2040,7 @@ public class OpenOfferManagerTest {
         private final NodeAddress arbitrator = new NodeAddress("arbitrator.onion", 9999);
         private final PubKeyRing makerKeys = keys();
         private final P2PService p2p = mock(P2PService.class);
+        private final XmrConnectionService connectionService = mock(XmrConnectionService.class);
         private final XmrWalletService walletService = mock(XmrWalletService.class);
         private final OfferBookService offerBook = mock(OfferBookService.class);
         private final OpenOfferManager originalManager = HavenoUtils.openOfferManager;
@@ -2039,7 +2056,6 @@ public class OpenOfferManagerTest {
             when(networkNode.getNodeAddress()).thenReturn(arbitrator);
             when(p2p.getNetworkNode()).thenReturn(networkNode);
             when(p2p.getPeerManager()).thenReturn(mock(PeerManager.class));
-            XmrConnectionService connectionService = mock(XmrConnectionService.class);
             when(connectionService.getKeyImagePoller()).thenReturn(mock(XmrKeyImagePoller.class));
             manager = new OpenOfferManager(coreContext, keyRing, user, p2p, connectionService, null, walletService,
                     null, offerBook, mock(ClosedTradableManager.class), null, null, null,

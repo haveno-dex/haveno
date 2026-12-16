@@ -20,6 +20,7 @@ package haveno.core.offer;
 import com.google.common.collect.ImmutableList;
 import haveno.common.Timer;
 import haveno.common.UserThread;
+import haveno.common.app.Version;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.crypto.Sig;
@@ -61,6 +62,7 @@ import org.mockito.MockedStatic;
 import java.lang.reflect.Field;
 import java.math.BigInteger;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
@@ -106,7 +108,7 @@ public class OfferTest {
                 .thenReturn(new XmrAddressEntry(1, "payout-address", XmrAddressEntry.Context.TRADE_PAYOUT, "offer", null));
         OfferAvailabilityModel model = new OfferAvailabilityModel(offer, null, wallet, p2p,
                 null, null, null, null, false, null, null, null);
-        OfferAvailabilityResponse response = new OfferAvailabilityResponse("offer", AvailabilityResult.OFFER_TAKEN, null);
+        OfferAvailabilityResponse response = new OfferAvailabilityResponse("offer", AvailabilityResult.OFFER_TAKEN, null, null);
         doAnswer(invocation -> {
             DecryptedDirectMessageListener listener = invocation.getArgument(0);
             listener.onDirectMessage(new DecryptedMessageWithPubKey(response, maker.getSignaturePubKey()), address);
@@ -137,7 +139,7 @@ public class OfferTest {
         Field field = OfferAvailabilityProtocol.class.getDeclaredField("decryptedDirectMessageListener");
         field.setAccessible(true);
         DecryptedDirectMessageListener listener = (DecryptedDirectMessageListener) field.get(protocol);
-        OfferAvailabilityResponse response = new OfferAvailabilityResponse("offer", AvailabilityResult.OFFER_TAKEN, null);
+        OfferAvailabilityResponse response = new OfferAvailabilityResponse("offer", AvailabilityResult.OFFER_TAKEN, null, null);
         try (MockedStatic<UserThread> userThread = mockStatic(UserThread.class);
              MockedConstruction<TaskRunner> runners = mockConstruction(TaskRunner.class)) {
             listener.onDirectMessage(new DecryptedMessageWithPubKey(response, Sig.generateKeyPair().getPublic()), address);
@@ -149,6 +151,52 @@ public class OfferTest {
             dispatch.getValue().run();
             verify(model).setMessage(response);
             assertEquals(1, runners.constructed().size());
+        }
+    }
+
+    @Test
+    public void availabilityIgnoresResponseToAnotherRequest() throws Exception {
+        Version.setBaseCryptoNetworkId(1);
+        OfferAvailabilityModel model = mock(OfferAvailabilityModel.class);
+        Offer offer = mock(Offer.class);
+        PubKeyRing maker = mock(PubKeyRing.class);
+        when(maker.getSignaturePubKey()).thenReturn(Sig.generateKeyPair().getPublic());
+        when(offer.getPubKeyRing()).thenReturn(maker);
+        when(offer.getId()).thenReturn("offer");
+        when(model.getOffer()).thenReturn(offer);
+        NodeAddress address = new NodeAddress("maker:9999");
+        when(model.getPeerNodeAddress()).thenReturn(address);
+        when(model.getRequestUids()).thenReturn(Set.of("request", "repeated"));
+        OfferAvailabilityProtocol protocol = new OfferAvailabilityProtocol(model, () -> {}, error -> {});
+        Field field = OfferAvailabilityProtocol.class.getDeclaredField("decryptedDirectMessageListener");
+        field.setAccessible(true);
+        DecryptedDirectMessageListener listener = (DecryptedDirectMessageListener) field.get(protocol);
+        OfferAvailabilityResponse earlier = new OfferAvailabilityResponse("offer", AvailabilityResult.OFFER_TAKEN, null, "earlier");
+        OfferAvailabilityResponse own = new OfferAvailabilityResponse("offer", AvailabilityResult.AVAILABLE, null, "request");
+        OfferAvailabilityResponse repeated = new OfferAvailabilityResponse("offer", AvailabilityResult.AVAILABLE, null, "repeated");
+        OfferAvailabilityResponse unnamed = new OfferAvailabilityResponse("offer", AvailabilityResult.AVAILABLE, null, null);
+        assertEquals("earlier", OfferAvailabilityResponse.fromProto(earlier.toProtoNetworkEnvelope().getOfferAvailabilityResponse(), earlier.getMessageVersion()).getRequestUid());
+        assertNull(OfferAvailabilityResponse.fromProto(unnamed.toProtoNetworkEnvelope().getOfferAvailabilityResponse(), unnamed.getMessageVersion()).getRequestUid());
+        try (MockedStatic<UserThread> userThread = mockStatic(UserThread.class);
+             MockedConstruction<TaskRunner> runners = mockConstruction(TaskRunner.class)) {
+            userThread.when(() -> UserThread.execute(any(Runnable.class))).thenAnswer(invocation -> {
+                invocation.getArgument(0, Runnable.class).run();
+                return null;
+            });
+
+            // the answer to an earlier check of the offer is left for that check
+            listener.onDirectMessage(new DecryptedMessageWithPubKey(earlier, maker.getSignaturePubKey()), address);
+            verify(model, never()).setMessage(any());
+            assertEquals(0, runners.constructed().size());
+
+            // the answer to each request sent for this check is taken, and so is one from a maker which names no request
+            listener.onDirectMessage(new DecryptedMessageWithPubKey(own, maker.getSignaturePubKey()), address);
+            verify(model).setMessage(own);
+            listener.onDirectMessage(new DecryptedMessageWithPubKey(repeated, maker.getSignaturePubKey()), address);
+            verify(model).setMessage(repeated);
+            listener.onDirectMessage(new DecryptedMessageWithPubKey(unnamed, maker.getSignaturePubKey()), address);
+            verify(model).setMessage(unnamed);
+            assertEquals(3, runners.constructed().size());
         }
     }
 
@@ -248,10 +296,12 @@ public class OfferTest {
                 Runnable peerTimeout = fixture.timeouts.get(90L);
                 ArgumentCaptor<DecryptedDirectMessageListener> listener = ArgumentCaptor.forClass(DecryptedDirectMessageListener.class);
                 verify(fixture.p2p).addDecryptedDirectMessageListener(listener.capture());
+                ArgumentCaptor<OfferAvailabilityRequest> request = ArgumentCaptor.forClass(OfferAvailabilityRequest.class);
+                verify(fixture.p2p).sendEncryptedDirectMessage(any(), any(), request.capture(), any());
                 ArgumentCaptor<Runnable> dispatch = ArgumentCaptor.forClass(Runnable.class);
                 userThread.when(() -> UserThread.execute(dispatch.capture())).thenAnswer(invocation -> null);
                 DecryptedMessageWithPubKey decrypted = new DecryptedMessageWithPubKey(
-                        new OfferAvailabilityResponse(fixture.offerId, AvailabilityResult.AVAILABLE, new byte[]{1}), fixture.maker.getSignaturePubKey());
+                        new OfferAvailabilityResponse(fixture.offerId, AvailabilityResult.AVAILABLE, new byte[]{1}, request.getValue().getUid()), fixture.maker.getSignaturePubKey());
 
                 listener.getValue().onDirectMessage(decrypted, new NodeAddress("maker:9999"));
                 assertNull(fixture.model.getMessage());

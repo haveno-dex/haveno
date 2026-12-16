@@ -2400,7 +2400,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
             OfferAvailabilityResponse offerAvailabilityResponse = new OfferAvailabilityResponse(request.offerId,
                     availabilityResult,
-                    makerSignature);
+                    makerSignature,
+                    request.getUid());
             log.info("Send {} with offerId {}, uid {}, and result {} to peer {}",
                     offerAvailabilityResponse.getClass().getSimpleName(), offerAvailabilityResponse.getOfferId(),
                     offerAvailabilityResponse.getUid(),
