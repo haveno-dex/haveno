@@ -49,6 +49,7 @@ import haveno.core.support.dispute.DisputeResult.Winner;
 import haveno.core.trade.messages.CancelTradeMessage;
 import haveno.core.trade.messages.DepositResponse;
 import haveno.core.trade.messages.DepositsConfirmedMessage;
+import haveno.core.trade.messages.InitTradeRequest;
 import haveno.core.trade.messages.PaymentReceivedMessage;
 import haveno.core.trade.messages.PaymentSentMessage;
 import haveno.core.trade.messages.TradeMessage;
@@ -1096,6 +1097,26 @@ public class TradeTest {
             for (int i = 0; i < TradeProtocol.MAX_CANCEL_RESEND_ATTEMPTS + 5; i++) fixture.resend();
             assertTrue(fixture.resendDelayMins.stream().allMatch(delay -> delay > 0 && delay <= SendMailboxMessageTask.INITIAL_RESEND_DELAY_MINS_MAILBOX));
             verify(fixture.mailbox, times(TradeProtocol.MAX_CANCEL_RESEND_ATTEMPTS + 1)).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        }
+    }
+
+    @Test
+    public void testInitTradeRequestNackFailsOnlyTheTradeWhichSentTheRequest() {
+        try (CancelFixture fixture = new CancelFixture()) {
+            when(fixture.trade.isTaker()).thenReturn(true);
+            when(fixture.trade.getMaker()).thenReturn(fixture.peer);
+            when(fixture.trade.getPhase()).thenReturn(Trade.Phase.INIT);
+            when(fixture.trade.getProcessModel().getInitTradeRequestUids()).thenCallRealMethod();
+            fixture.trade.getProcessModel().getInitTradeRequestUids().add("sent");
+
+            // a nack of a request of an earlier take of the offer leaves the trade as it is, as does one which names no request
+            fixture.receive(new AckMessage(fixture.peer.getNodeAddress(), AckMessageSourceType.TRADE_MESSAGE, InitTradeRequest.class.getSimpleName(), "earlier", "trade-id", false, "price out of tolerance"));
+            fixture.receive(new AckMessage(fixture.peer.getNodeAddress(), AckMessageSourceType.TRADE_MESSAGE, InitTradeRequest.class.getSimpleName(), null, "trade-id", false, "unnamed"));
+            verify(fixture.trade, never()).setErrorMessage(any());
+
+            // a nack of the request which the trade sent fails it
+            fixture.receive(new AckMessage(fixture.peer.getNodeAddress(), AckMessageSourceType.TRADE_MESSAGE, InitTradeRequest.class.getSimpleName(), "sent", "trade-id", false, "offer taken"));
+            verify(fixture.trade).setErrorMessage("offer taken");
         }
     }
 

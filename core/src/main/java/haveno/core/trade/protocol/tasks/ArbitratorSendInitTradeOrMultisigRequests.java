@@ -83,6 +83,7 @@ public class ArbitratorSendInitTradeOrMultisigRequests extends TradeTask {
                         null);
 
                 // send request to taker
+                processModel.getInitTradeRequestUids().add(takerRequest.getUid());
                 log.info("Send {} with offerId {} and uid {} to taker {}", takerRequest.getClass().getSimpleName(), takerRequest.getOfferId(), takerRequest.getUid(), trade.getTaker().getNodeAddress());
                 processModel.getP2PService().sendEncryptedDirectMessage(
                         trade.getTaker().getNodeAddress(),

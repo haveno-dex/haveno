@@ -77,6 +77,8 @@ import javax.annotation.Nullable;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 // Fields marked as transient are only used during protocol execution which are based on directMessages so we do not
@@ -108,6 +110,7 @@ public class ProcessModel implements Model, PersistablePayload {
     @Setter
     @Getter
     transient private Transaction depositTx; // TODO (woodser): remove and rename depositTxBtc with depositTx
+    transient private final Set<String> initTradeRequestUids = ConcurrentHashMap.newKeySet(); // uids of the init trade requests this trade sent
 
     // Persistable Immutable (private setter only used by PB method)
     private TradePeer maker = new TradePeer();

@@ -32,6 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.HashSet;
 import java.util.Set;
+import java.util.UUID;
 
 @Slf4j
 public class MakerSendInitTradeRequestToArbitrator extends TradeTask {
@@ -140,7 +141,7 @@ public class MakerSendInitTradeRequestToArbitrator extends TradeTask {
                 trade.getOffer().getOfferPayload().getMakerPaymentAccountId(),
                 takerRequest.getTakerPaymentAccountId(),
                 trade.getTaker().getPubKeyRing(),
-                takerRequest.getUid(),
+                UUID.randomUUID().toString(),
                 Version.getP2PMessageVersion(),
                 null,
                 null,
@@ -155,6 +156,7 @@ public class MakerSendInitTradeRequestToArbitrator extends TradeTask {
                 trade.getChallenge());
 
         // send request to arbitrator
+        processModel.getInitTradeRequestUids().add(arbitratorRequest.getUid());
         log.info("Sending {} with offerId {} and uid {} to arbitrator {}", arbitratorRequest.getClass().getSimpleName(), arbitratorRequest.getOfferId(), arbitratorRequest.getUid(), trade.getArbitrator().getNodeAddress());
         processModel.getP2PService().sendEncryptedDirectMessage(
                 arbitratorNodeAddress,

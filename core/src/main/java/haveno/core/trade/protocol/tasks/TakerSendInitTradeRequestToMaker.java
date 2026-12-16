@@ -92,6 +92,7 @@ public class TakerSendInitTradeRequestToMaker extends TradeTask {
                     challenge);
 
             // send request to maker
+            processModel.getInitTradeRequestUids().add(makerRequest.getUid());
             log.info("Sending {} with offerId {} and uid {} to maker {}", makerRequest.getClass().getSimpleName(), makerRequest.getOfferId(), makerRequest.getUid(), trade.getMaker().getNodeAddress());
             processModel.getP2PService().sendEncryptedDirectMessage(
                     trade.getMaker().getNodeAddress(),

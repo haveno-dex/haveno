@@ -1261,6 +1261,12 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
             return;
         }
 
+        // ignore nack of an InitTradeRequest which this trade did not send, e.g. of an earlier take of the offer
+        if (!ackMessage.isSuccess() && ackMessage.getSourceMsgClassName().equals(InitTradeRequest.class.getSimpleName()) && (ackMessage.getSourceUid() == null || !processModel.getInitTradeRequestUids().contains(ackMessage.getSourceUid()))) {
+            log.warn("Ignoring InitTradeRequest NACK for a request which {} {} did not send, sender={}, messageUid={}", trade.getClass().getSimpleName(), trade.getId(), sender, ackMessage.getSourceUid());
+            return;
+        }
+
         // only process ACK messages from another address than the verified peer's after multisig created
         if (sender != null && !sender.equals(verifiedPeer.getNodeAddress()) && !trade.isDepositRequested()) {
             log.warn("Refusing to process AckMessage from {} for verified peer at {} for {} {} because deposits not requested yet, sourceMsg={}", sender, verifiedPeer.getNodeAddress(), trade.getClass().getSimpleName(), trade.getId(), ackMessage.getSourceUid());
