@@ -69,8 +69,10 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
@@ -108,6 +110,7 @@ public class CoreApi {
     private final XmrLocalNode xmrLocalNode;
     private final AlertManager alertManager;
     private final Preferences preferences;
+    private final Map<String, Object> takesInProgress = new ConcurrentHashMap<>(); // by offer id, while its availability is checked
 
     @Inject
     public CoreApi(Config config,
@@ -578,9 +581,22 @@ public class CoreApi {
                           String challenge,
                           Consumer<Trade> resultHandler,
                           ErrorMessageHandler errorMessageHandler) {
-        Offer offer = coreOffersService.getOffer(offerId, offerPayloadHash);
-        offer.setChallenge(challenge);
-        coreTradesService.takeOffer(offer, paymentAccountId, amountAsLong, resultHandler, errorMessageHandler);
+
+        // admit one take of an offer at a time while its availability is checked, since such takes share the state of the offer
+        Object take = new Object();
+        if (takesInProgress.putIfAbsent(offerId, take) != null) throw new IllegalStateException("Offer " + offerId + " is already being taken");
+        ResultHandler endTake = () -> takesInProgress.remove(offerId, take);
+        try {
+            Offer offer = coreOffersService.getOffer(offerId, offerPayloadHash);
+            offer.setChallenge(challenge);
+            coreTradesService.takeOffer(offer, paymentAccountId, amountAsLong, endTake, resultHandler, errorMessage -> {
+                endTake.handleResult();
+                errorMessageHandler.handleErrorMessage(errorMessage);
+            });
+        } catch (Throwable t) {
+            endTake.handleResult();
+            throw t;
+        }
     }
 
     public void confirmPaymentSent(String tradeId,

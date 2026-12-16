@@ -110,6 +110,7 @@ class CoreTradesService {
     void takeOffer(Offer offer,
                    String paymentAccountId,
                    long tradeAmountAsLong,
+                   ResultHandler offerAvailableHandler,
                    Consumer<Trade> resultHandler,
                    ErrorMessageHandler errorMessageHandler) {
         try {
@@ -162,6 +163,7 @@ class CoreTradesService {
                     paymentAccountId,
                     useSavingsWallet,
                     coreContext.isApiUser(),
+                    offerAvailableHandler,
                     resultHandler::accept,
                     errorMessageHandler
             );

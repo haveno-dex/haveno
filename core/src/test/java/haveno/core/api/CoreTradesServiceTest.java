@@ -84,16 +84,16 @@ public class CoreTradesServiceTest {
             // the amount of the offer, also as the default, is above the limit
             for (long amount : new long[] { xmr(2).longValueExact(), 0 }) {
                 ErrorMessageHandler errorMessageHandler = mock(ErrorMessageHandler.class);
-                service.takeOffer(offer, ACCOUNT_ID, amount, trade -> { }, errorMessageHandler);
+                service.takeOffer(offer, ACCOUNT_ID, amount, () -> { }, trade -> { }, errorMessageHandler);
                 verify(errorMessageHandler).handleErrorMessage(contains("trade limit"));
             }
-            verify(tradeManager, never()).onTakeOffer(any(), any(), any(), any(), anyBoolean(), anyBoolean(), any(), any());
+            verify(tradeManager, never()).onTakeOffer(any(), any(), any(), any(), anyBoolean(), anyBoolean(), any(), any(), any());
 
             // an amount within the limit is taken
             ErrorMessageHandler errorMessageHandler = mock(ErrorMessageHandler.class);
-            service.takeOffer(offer, ACCOUNT_ID, xmr(1.5).longValueExact(), trade -> { }, errorMessageHandler);
+            service.takeOffer(offer, ACCOUNT_ID, xmr(1.5).longValueExact(), () -> { }, trade -> { }, errorMessageHandler);
             verify(errorMessageHandler, never()).handleErrorMessage(any());
-            verify(tradeManager).onTakeOffer(eq(xmr(1.5)), any(), eq(offer), eq(ACCOUNT_ID), anyBoolean(), anyBoolean(), any(), any());
+            verify(tradeManager).onTakeOffer(eq(xmr(1.5)), any(), eq(offer), eq(ACCOUNT_ID), anyBoolean(), anyBoolean(), any(), any(), any());
         }
     }
 
