@@ -34,6 +34,8 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.math.BigInteger;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import javax.annotation.Nullable;
 
@@ -65,6 +67,8 @@ public class OfferAvailabilityModel implements Model {
     @Getter
     @Setter
     private InitTradeRequest tradeRequest;
+    @Getter
+    private final Set<String> requestUids = ConcurrentHashMap.newKeySet(); // of the requests sent for this check
     @Getter
     @Setter
     private String payoutAddress;

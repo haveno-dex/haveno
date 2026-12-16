@@ -98,6 +98,7 @@ public class SendOfferAvailabilityRequest extends Task<OfferAvailabilityModel> {
 
             OfferAvailabilityRequest message = new OfferAvailabilityRequest(model.getOffer().getId(),
                     model.getPubKeyRing(), model.getTakersTradePrice(), model.isTakerApiUser(), tradeRequest);
+            model.getRequestUids().add(message.getUid());
             log.info("Send {} with offerId {} and uid {} to peer {}",
                     message.getClass().getSimpleName(), message.getOfferId(),
                     message.getUid(), model.getPeerNodeAddress());

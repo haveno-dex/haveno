@@ -187,6 +187,7 @@ message OfferAvailabilityResponse {
     repeated int32 supported_capabilities = 3;
     string uid = 4;
     bytes maker_signature = 5;
+    string request_uid = 6;
 }
 
 message RefreshOfferMessage {

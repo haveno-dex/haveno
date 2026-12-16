@@ -43,15 +43,21 @@ public final class OfferAvailabilityResponse extends OfferMessage implements Sup
     @Nullable
     private byte[] makerSignature;
 
+    // uid of the request this responds to, null from a maker which does not name it
+    @Nullable
+    private final String requestUid;
+
     public OfferAvailabilityResponse(String offerId,
                                      AvailabilityResult availabilityResult,
-                                     @Nullable byte[] makerSignature) {
+                                     @Nullable byte[] makerSignature,
+                                     @Nullable String requestUid) {
         this(offerId,
                 availabilityResult,
                 Capabilities.app,
                 Version.getP2PMessageVersion(),
                 UUID.randomUUID().toString(),
-                makerSignature);
+                makerSignature,
+                requestUid);
     }
 
 
@@ -64,11 +70,13 @@ public final class OfferAvailabilityResponse extends OfferMessage implements Sup
                                       @Nullable Capabilities supportedCapabilities,
                                       String messageVersion,
                                       @Nullable String uid,
-                                      byte[] makerSignature) {
+                                      byte[] makerSignature,
+                                      @Nullable String requestUid) {
         super(messageVersion, offerId, uid);
         this.availabilityResult = availabilityResult;
         this.supportedCapabilities = supportedCapabilities;
         this.makerSignature = makerSignature;
+        this.requestUid = requestUid;
     }
 
     @Override
@@ -80,6 +88,7 @@ public final class OfferAvailabilityResponse extends OfferMessage implements Sup
         Optional.ofNullable(supportedCapabilities).ifPresent(e -> builder.addAllSupportedCapabilities(Capabilities.toIntList(supportedCapabilities)));
         Optional.ofNullable(uid).ifPresent(e -> builder.setUid(uid));
         Optional.ofNullable(makerSignature).ifPresent(e -> builder.setMakerSignature(ByteString.copyFrom(e)));
+        Optional.ofNullable(requestUid).ifPresent(e -> builder.setRequestUid(requestUid));
 
         return getNetworkEnvelopeBuilder()
                 .setOfferAvailabilityResponse(builder)
@@ -92,6 +101,7 @@ public final class OfferAvailabilityResponse extends OfferMessage implements Sup
                 Capabilities.fromIntList(proto.getSupportedCapabilitiesList()),
                 messageVersion,
                 proto.getUid().isEmpty() ? null : proto.getUid(),
-                ProtoUtil.byteArrayOrNullFromProto(proto.getMakerSignature()));
+                ProtoUtil.byteArrayOrNullFromProto(proto.getMakerSignature()),
+                proto.getRequestUid().isEmpty() ? null : proto.getRequestUid());
     }
 }
