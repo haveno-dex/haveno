@@ -93,7 +93,7 @@ jobs:
         shell: powershell
       - name: Build Haveno Installer with tests
         if: ${{ !(runner.os == 'Linux' && matrix.arch == 'aarch64') }}
-        run: ./gradlew clean build --refresh-keys --refresh-dependencies
+        run: ./gradlew clean build --refresh-keys
         working-directory: .
       - name: Build Haveno Installer, skip Desktop tests
         # JavaFX `21.x.x` ships with `x86_64` versions of
@@ -101,7 +101,7 @@ jobs:
         # This causes desktop tests to fail on `linux/aarch64`
         if: ${{ (runner.os == 'Linux' && matrix.arch == 'aarch64') }}
         run: |
-          ./gradlew clean build --refresh-keys --refresh-dependencies -x desktop:test
+          ./gradlew clean build --refresh-keys -x desktop:test
           echo "::warning title=Desktop Tests Skipped::Desktop tests (desktop:test) were \
           intentionally skipped for linux/aarch64 builds as JavaFX 21.x.x ships with x86_64 \
           shared objects, causing tests to fail. \
