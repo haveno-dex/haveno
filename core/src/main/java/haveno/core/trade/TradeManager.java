@@ -1181,7 +1181,12 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                 
                         // initialize trade protocol
                         TradeProtocol tradeProtocol = createTradeProtocol(trade);
-                        addTrade(trade);
+
+                        // check again together with the add, since takes of one offer can run on two threads
+                        synchronized (tradableList.getList()) {
+                            if (getOpenTrade(offer.getId()).isPresent()) throw new RuntimeException("Cannot create trade protocol because another trade of the offer is already open");
+                            addTrade(trade);
+                        }
                         initTradeAndProtocol(trade, tradeProtocol);
                         trade.addInitProgressStep();
 
