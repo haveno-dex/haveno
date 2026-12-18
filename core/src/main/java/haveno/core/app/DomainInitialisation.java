@@ -20,6 +20,7 @@ package haveno.core.app;
 import com.google.inject.Inject;
 import haveno.common.ClockWatcher;
 import haveno.common.ThreadUtils;
+import haveno.common.UserThread;
 import haveno.common.persistence.PersistenceManager;
 import haveno.core.account.sign.SignedWitnessService;
 import haveno.core.account.witness.AccountAgeWitnessService;
@@ -63,6 +64,9 @@ import java.util.stream.Collectors;
  * overloaded with domain initialisation code.
  */
 public class DomainInitialisation {
+    private static final int SEED_DATA_REQUEST_INTERVAL_MINUTES = 6 * 60;
+    private static final int SEED_DATA_REQUEST_WAKE_BUFFER_MINUTES = 10;
+
     private final ClockWatcher clockWatcher;
     private final ArbitrationManager arbitrationManager;
     private final MediationManager mediationManager;
@@ -229,5 +233,33 @@ public class DomainInitialisation {
                     .filter(AmazonGiftCardAccount::countryNotSet)
                     .collect(Collectors.toList()));
         }
+
+        // recover missed broadcasts, e.g. trade statistics, with one request to a seed
+        clockWatcher.addListener(new ClockWatcher.Listener() {
+            private int minutes;
+
+            @Override
+            public void onSecondTick() {
+            }
+
+            @Override
+            public void onMinuteTick() {
+                if (++minutes < SEED_DATA_REQUEST_INTERVAL_MINUTES) return;
+
+                // standby is detected after the minute tick and can also start while this callback is queued
+                long tick = System.currentTimeMillis();
+                UserThread.execute(() -> {
+                    if (minutes < SEED_DATA_REQUEST_INTERVAL_MINUTES ||
+                            System.currentTimeMillis() - tick > ClockWatcher.IDLE_TOLERANCE_MS) return;
+                    if (p2PService.requestDataFromSeed()) minutes = 0;
+                });
+            }
+
+            @Override
+            public void onAwakeFromStandby(long missedMs) {
+                // give the wake sync a head start without discarding the client's uptime
+                minutes = Math.min(minutes, SEED_DATA_REQUEST_INTERVAL_MINUTES - SEED_DATA_REQUEST_WAKE_BUFFER_MINUTES);
+            }
+        });
     }
 }
