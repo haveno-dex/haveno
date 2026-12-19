@@ -251,6 +251,39 @@ public class AccountAgeWitnessServiceTest {
         assertSame(published.getValue(), peer.getAccountAgeWitness());
     }
 
+    @Test
+    public void signerChainDatedBeforeItsAccountIsIgnored() throws CryptoException {
+        long now = System.currentTimeMillis();
+        long day = TimeUnit.DAYS.toMillis(1);
+        ECKey arbitratorKey = new ECKey();
+        KeyPair signer = Sig.generateKeyPair();
+        byte[] signerPubKey = Sig.getPublicKeyBytes(signer.getPublic());
+        byte[] ownerPubKey = Sig.getPublicKeyBytes(publicKey);
+        AccountAgeWitness signerAccount = new AccountAgeWitness(Hash.getRipemd160hash(new byte[]{1}), now - 200 * day);
+        AccountAgeWitness account = new AccountAgeWitness(Hash.getRipemd160hash(new byte[]{2}), now - 10 * day);
+        SignedWitness root = new SignedWitness(SignedWitness.VerificationMethod.ARBITRATOR, signerAccount.getHash(),
+                arbitratorKey.signMessage(Utilities.encodeToHex(signerAccount.getHash())).getBytes(),
+                arbitratorKey.getPubKey(), signerPubKey, now - 100 * day, 1);
+        byte[] signature = Sig.sign(signer.getPrivate(), account.getHash());
+        SignedWitness backdated = new SignedWitness(SignedWitness.VerificationMethod.TRADE, account.getHash(), signature,
+                signerPubKey, ownerPubKey, now - 61 * day, 1);
+        SignedWitness dated = new SignedWitness(SignedWitness.VerificationMethod.TRADE, account.getHash(), signature,
+                signerPubKey, ownerPubKey, account.getDate() - TimeUnit.HOURS.toMillis(1), 1);
+
+        // the account is unknown
+        service.addValidSignerChain(List.of(root, dated), ownerPubKey);
+        assertTrue(signedWitnessService.getSignedWitnessMapValues().isEmpty());
+
+        // the signature is dated before the account existed
+        service.addToMap(account);
+        service.addValidSignerChain(List.of(root, backdated), ownerPubKey);
+        assertTrue(signedWitnessService.getSignedWitnessMapValues().isEmpty());
+
+        // a clock difference between the peers is tolerated
+        service.addValidSignerChain(List.of(root, dated), ownerPubKey);
+        assertEquals(2, signedWitnessService.getSignedWitnessMapValues().size());
+    }
+
     @Disabled
     @Test
     public void testIsTradeDateAfterReleaseDate() {

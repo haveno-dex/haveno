@@ -1010,8 +1010,23 @@ public class AccountAgeWitnessService {
     }
 
     // Stores a valid signer chain received in-band from a trade peer, restricted to the signer's pub key.
+    // The dates are not signed, so a chain which dates a signature before the signed account existed is ignored.
     public void addValidSignerChain(Collection<SignedWitness> signerChain, byte[] signerPubKey) {
+        if (signerChain != null && signerChain.size() <= SignedWitnessService.MAX_SIGNER_CHAIN_SIZE &&
+                signerChain.stream().anyMatch(this::isDatedBeforeAccountAgeWitness)) {
+            log.warn("Ignoring received signer chain with a witness dated before its account age witness");
+            return;
+        }
         signedWitnessService.addValidSignerChain(signerChain, signerPubKey);
+    }
+
+    // An arbitrator dates its signature freely. A trader's may predate the account age witness we hold, whose date no
+    // trade peer supplies, only by the clock tolerance, so a signature for an account we do not know is refused as well.
+    private boolean isDatedBeforeAccountAgeWitness(SignedWitness signedWitness) {
+        byte[] hash = signedWitness.getAccountAgeWitnessHash();
+        return !signedWitness.isSignedByArbitrator() && (hash.length != 20 || getWitnessByHash(hash)
+                .map(accountAgeWitness -> signedWitness.getDate() < accountAgeWitness.getDate() - SignedWitnessService.SIGN_DATE_TOLERANCE)
+                .orElse(true));
     }
 
     public boolean isSignWitnessTrade(Trade trade) {
