@@ -19,8 +19,8 @@ package haveno.network.p2p.peers.getdata;
 
 import com.google.common.util.concurrent.FutureCallback;
 import com.google.common.util.concurrent.Futures;
+import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
-import com.google.common.util.concurrent.SettableFuture;
 import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.proto.network.NetworkEnvelope;
@@ -30,6 +30,7 @@ import haveno.common.util.Utilities;
 import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.network.CloseConnectionReason;
 import haveno.network.p2p.network.Connection;
+import haveno.network.p2p.network.ConnectionListener;
 import haveno.network.p2p.network.MessageListener;
 import haveno.network.p2p.network.NetworkNode;
 import haveno.network.p2p.peers.PeerManager;
@@ -49,10 +50,13 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
-class RequestDataHandler implements MessageListener {
+class RequestDataHandler implements MessageListener, ConnectionListener {
     private static final long TIMEOUT = 240;
 
     private NodeAddress peersNodeAddress;
+    @Nullable
+    private volatile Connection targetConnection;
+    private boolean temporary;
     private String getDataRequestType;
     /*
      */
@@ -87,7 +91,7 @@ class RequestDataHandler implements MessageListener {
     private Timer timeoutTimer;
     private final int nonce = new Random().nextInt();
     private final long creationTs = System.currentTimeMillis();
-    private boolean stopped;
+    private volatile boolean stopped;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -118,6 +122,13 @@ class RequestDataHandler implements MessageListener {
     ///////////////////////////////////////////////////////////////////////////////////////////
     // API
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    void requestDataFromSeed(NodeAddress nodeAddress, @Nullable Connection connection) {
+        targetConnection = connection;
+        temporary = connection == null;
+        // a preliminary request advertises our capabilities so a new connection can receive trade statistics
+        requestData(nodeAddress, true);
+    }
 
     void requestData(NodeAddress nodeAddress, boolean isPreliminaryDataRequest) {
         peersNodeAddress = nodeAddress;
@@ -153,10 +164,8 @@ class RequestDataHandler implements MessageListener {
 
             getDataRequestType = getDataRequest.getClass().getSimpleName();
             log.info("\n\n>> We send a {} to peer {}\n", getDataRequestType, nodeAddress);
-            networkNode.addMessageListener(this);
-
             try {
-                SettableFuture<Connection> future = networkNode.sendMessage(nodeAddress, getDataRequest);
+                ListenableFuture<Connection> future = sendRequest(nodeAddress, getDataRequest);
                 //noinspection UnstableApiUsage
                 Futures.addCallback(future, new FutureCallback<>() {
                     @Override
@@ -192,6 +201,35 @@ class RequestDataHandler implements MessageListener {
         }
     }
 
+    private ListenableFuture<Connection> sendRequest(NodeAddress address, GetDataRequest request) {
+        if (!temporary) {
+            networkNode.addMessageListener(this);
+            return targetConnection != null
+                    ? networkNode.sendMessage(targetConnection, request)
+                    : networkNode.sendMessage(address, request);
+        }
+
+        // bind the response before sending, even when it arrives before send completion
+        return Futures.transformAsync(networkNode.openTemporaryConnection(address, this, this), connection -> {
+            targetConnection = connection;
+            if (stopped || networkNode.isShutDownStarted()) {
+                closeTemporaryConnection();
+                return Futures.immediateCancelledFuture();
+            }
+            return networkNode.sendMessage(connection, request);
+        }, MoreExecutors.directExecutor());
+    }
+
+    // Only the temporary connection reports its lifecycle here.
+    @Override
+    public void onConnection(Connection connection) {
+    }
+
+    @Override
+    public void onDisconnect(CloseConnectionReason reason, Connection connection) {
+        if (connection.getRuleViolation() != null) peerManager.handleConnectionFault(connection);
+        if (!stopped) handleFault("Temporary connection closed: " + reason, peersNodeAddress, reason);
+    }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // MessageListener implementation
@@ -200,6 +238,7 @@ class RequestDataHandler implements MessageListener {
     @Override
     public void onMessage(NetworkEnvelope networkEnvelope, Connection connection) {
         if (networkEnvelope instanceof GetDataResponse) {
+            if ((temporary || targetConnection != null) && connection != targetConnection) return;
             if (connection.getPeersNodeAddressOptional().isPresent() && connection.getPeersNodeAddressOptional().get().equals(peersNodeAddress)) {
                 if (!stopped) {
                     long ts1 = System.currentTimeMillis();
@@ -294,9 +333,15 @@ class RequestDataHandler implements MessageListener {
         listener.onFault(errorMessage, null);
     }
 
+    private void closeTemporaryConnection() {
+        if (targetConnection != null && !targetConnection.isStopped())
+            targetConnection.shutDown(CloseConnectionReason.SOCKET_CLOSED);
+    }
+
     private void cleanup() {
         stopped = true;
-        networkNode.removeMessageListener(this);
+        if (temporary) closeTemporaryConnection();
+        else networkNode.removeMessageListener(this);
         stopTimeoutTimer();
     }
 
