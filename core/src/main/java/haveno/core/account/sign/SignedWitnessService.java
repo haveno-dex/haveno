@@ -75,7 +75,7 @@ public class SignedWitnessService {
     private static final long SIGNER_AGE = SIGNER_AGE_DAYS * ChronoUnit.DAYS.getDuration().toMillis();
     public static final BigInteger MINIMUM_TRADE_AMOUNT_FOR_SIGNING = Restrictions.getMinTradeAmount();
     // Tolerance for clock differences between peers when checking the date of a received SignedWitness.
-    private static final long SIGN_DATE_TOLERANCE = ChronoUnit.DAYS.getDuration().toMillis();
+    public static final long SIGN_DATE_TOLERANCE = ChronoUnit.DAYS.getDuration().toMillis();
 
     // Max SignedWitnesses accepted as a received signer chain. A valid chain holds one witness per level
     // and can only grow one level per SIGNER_AGE, so this is headroom against abuse, not a real limit.
