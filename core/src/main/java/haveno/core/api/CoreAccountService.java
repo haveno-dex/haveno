@@ -29,6 +29,7 @@ import haveno.common.file.FileUtil;
 import haveno.common.persistence.PersistenceManager;
 import haveno.common.util.Utilities;
 import haveno.common.util.ZipUtils;
+import haveno.core.locale.Res;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.network.p2p.network.TorMode;
 import java.io.File;
@@ -38,7 +39,11 @@ import java.io.InputStream;
 import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.UncheckedIOException;
+import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
@@ -113,6 +118,37 @@ public class CoreAccountService {
 
     public boolean accountExists() {
         return keyStorage.hasAccountFiles();
+    }
+
+    // older releases lowercased XMR_MAINNET with the system locale, giving a dotless i in Turkish and Azerbaijani
+    public void checkForLegacyMainnetData() throws IOException {
+        if (!config.baseCurrencyNetwork.isMainnet()) return;
+        Path root = config.appDataDir.toPath();
+        String legacyName = "xmr_ma\u0131nnet";
+        List<Path> legacyDirs;
+        try {
+            legacyDirs = List.of(root.resolve(legacyName));
+        } catch (InvalidPathException e) {
+            // the native filename encoding cannot represent dotless i, so match the UTF-8 or ISO-8859-9 names of older releases as decoded here
+            Charset jnu = Charset.forName(System.getProperty("sun.jnu.encoding"), Charset.defaultCharset());
+            List<String> names = List.of(new String(legacyName.getBytes(StandardCharsets.UTF_8), jnu), new String(legacyName.getBytes(Charset.forName("ISO-8859-9")), jnu));
+            try (var entries = Files.list(root)) {
+                legacyDirs = entries.filter(path -> names.contains(path.getFileName().toString())).toList();
+            }
+        }
+
+        // append "." to force a filesystem check even when Windows Path.equals folds i and dotless i
+        Path current = config.storageDir.toPath().getParent();
+        for (Path legacy : legacyDirs) {
+            if (Files.notExists(legacy) || Files.isSameFile(legacy, current.resolve("."))) continue;
+            for (String name : List.of("keys", "wallet", "db")) {
+                Path dir = legacy.resolve(name);
+                if (Files.notExists(dir)) continue;
+                try (var files = Files.list(dir)) {
+                    if (files.findAny().isPresent()) throw new IllegalStateException(Res.get("startup.legacyMainnetData", config.appDataDir));
+                }
+            }
+        }
     }
 
     public boolean isAccountOpen() {

@@ -25,6 +25,7 @@ import haveno.core.api.AccountServiceListener;
 import haveno.core.api.CoreAccountService;
 import haveno.core.api.CoreApi;
 import haveno.core.api.XmrConnectionService;
+import haveno.core.locale.Res;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.user.User;
 import haveno.core.xmr.wallet.XmrWalletService;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -71,6 +73,40 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
 public class AccountCreationTest extends AbstractAccountTest {
+
+    @Test
+    public void testLegacyMainnetDataBlocksStartupWithoutChangingEitherAccount() throws Exception {
+        Config stagenet = new Config("--appDataDir=" + dir, "--baseCurrencyNetwork=XMR_STAGENET");
+        Config config = new Config("--appDataDir=" + dir);
+        Res.setup();
+        KeyStorage storage = new KeyStorage(config.keyStorageDir);
+        CoreAccountService account = new CoreAccountService(config, storage, new KeyRing(storage));
+        account.checkForLegacyMainnetData();
+        Path legacy;
+        try {
+            legacy = dir.toPath().resolve("xmr_ma\u0131nnet");
+        } catch (InvalidPathException e) {
+            return; // startup passed on a filesystem that cannot represent the legacy name
+        }
+        Assumptions.assumeTrue(Files.notExists(legacy)); // some filesystems treat the two names as the same directory
+        Files.createDirectories(legacy.resolve("tor"));
+        Files.writeString(legacy.resolve("tor/torrc"), "tor");
+        for (String name : List.of("keys", "wallet", "db")) {
+            Path folder = Files.createDirectory(legacy.resolve(name));
+            account.checkForLegacyMainnetData();
+            Path file = Files.writeString(folder.resolve("data"), "legacy");
+            assertThrows(IllegalStateException.class, account::checkForLegacyMainnetData);
+            assertEquals("legacy", Files.readString(file));
+            Files.delete(file);
+        }
+
+        Path current = Files.writeString(config.keyStorageDir.toPath().resolve("sig.key"), "current");
+        Path old = Files.writeString(legacy.resolve("keys/sig.key"), "old");
+        assertThrows(IllegalStateException.class, account::checkForLegacyMainnetData);
+        assertEquals("current", Files.readString(current));
+        assertEquals("old", Files.readString(old));
+        new CoreAccountService(stagenet, keyStorage, keyRing).checkForLegacyMainnetData();
+    }
 
     @Test
     public void testCreateAccountFromSeedValidatesAndCreatesWalletBeforeKeys() throws Exception {
