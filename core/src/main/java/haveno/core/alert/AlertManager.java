@@ -18,6 +18,7 @@
 package haveno.core.alert;
 
 import com.google.common.base.Charsets;
+import static com.google.common.base.Preconditions.checkArgument;
 import com.google.inject.Inject;
 import com.google.inject.name.Named;
 import haveno.common.app.DevEnv;
@@ -153,6 +154,9 @@ public class AlertManager {
     }
 
     public boolean addAlertMessageIfKeyIsValid(Alert alert, String privKeyString) {
+        // an arbitrator signs a 20 byte witness hash in the same form, so a key shared with one must not sign such a message
+        checkArgument(alert.getMessage().getBytes(Charsets.UTF_8).length != 20, "The message must not be exactly 20 bytes long");
+
         // if there is a previous message we remove that first
         if (user.getDevelopersAlert() != null)
             removeAlertMessageIfKeyIsValid(privKeyString);

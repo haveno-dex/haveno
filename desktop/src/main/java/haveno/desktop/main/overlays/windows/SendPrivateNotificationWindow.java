@@ -105,44 +105,48 @@ public class SendPrivateNotificationWindow extends Overlay<SendPrivateNotificati
         Button sendButton = new AutoTooltipButton(Res.get("sendPrivateNotificationWindow.send"));
         sendButton.setOnAction(e -> {
             if (alertMessageTextArea.getText().length() > 0 && keyInputTextField.getText().length() > 0) {
-                PrivateNotificationPayload privateNotification = new PrivateNotificationPayload(alertMessageTextArea.getText());
-                boolean wasKeyValid = privateNotificationManager.sendPrivateNotificationMessageIfKeyIsValid(
-                        privateNotification,
-                        pubKeyRing,
-                        nodeAddress,
-                        keyInputTextField.getText(),
-                        new SendMailboxMessageListener() {
-                            @Override
-                            public void onArrived() {
-                                log.info("PrivateNotificationPayload arrived at peer {}.", nodeAddress);
-                                UserThread.runAfter(() -> new Popup().feedback(Res.get("shared.messageArrived"))
-                                        .onClose(SendPrivateNotificationWindow.this::hide)
-                                        .show(), 100, TimeUnit.MILLISECONDS);
-                            }
+                try {
+                    PrivateNotificationPayload privateNotification = new PrivateNotificationPayload(alertMessageTextArea.getText());
+                    boolean wasKeyValid = privateNotificationManager.sendPrivateNotificationMessageIfKeyIsValid(
+                            privateNotification,
+                            pubKeyRing,
+                            nodeAddress,
+                            keyInputTextField.getText(),
+                            new SendMailboxMessageListener() {
+                                @Override
+                                public void onArrived() {
+                                    log.info("PrivateNotificationPayload arrived at peer {}.", nodeAddress);
+                                    UserThread.runAfter(() -> new Popup().feedback(Res.get("shared.messageArrived"))
+                                            .onClose(SendPrivateNotificationWindow.this::hide)
+                                            .show(), 100, TimeUnit.MILLISECONDS);
+                                }
 
-                            @Override
-                            public void onStoredInMailbox() {
-                                log.info("PrivateNotificationPayload stored in mailbox for peer {}.", nodeAddress);
-                                UserThread.runAfter(() -> new Popup().feedback(Res.get("shared.messageStoredInMailbox"))
-                                        .onClose(SendPrivateNotificationWindow.this::hide)
-                                        .show(), 100, TimeUnit.MILLISECONDS);
-                            }
+                                @Override
+                                public void onStoredInMailbox() {
+                                    log.info("PrivateNotificationPayload stored in mailbox for peer {}.", nodeAddress);
+                                    UserThread.runAfter(() -> new Popup().feedback(Res.get("shared.messageStoredInMailbox"))
+                                            .onClose(SendPrivateNotificationWindow.this::hide)
+                                            .show(), 100, TimeUnit.MILLISECONDS);
+                                }
 
-                            @Override
-                            public void onFault(String errorMessage) {
-                                log.error("PrivateNotificationPayload failed: Peer {}, errorMessage={}", nodeAddress,
-                                        errorMessage);
-                                UserThread.runAfter(() -> new Popup().feedback(Res.get("shared.messageSendingFailed", errorMessage))
-                                        .onClose(SendPrivateNotificationWindow.this::hide)
-                                        .show(), 100, TimeUnit.MILLISECONDS);
-                            }
-                        });
-                if (wasKeyValid) {
-                    doClose();
-                } else {
-                    UserThread.runAfter(() -> new Popup().warning(Res.get("shared.invalidKey"))
-                            .width(300)
-                            .show(), 100, TimeUnit.MILLISECONDS);
+                                @Override
+                                public void onFault(String errorMessage) {
+                                    log.error("PrivateNotificationPayload failed: Peer {}, errorMessage={}", nodeAddress,
+                                            errorMessage);
+                                    UserThread.runAfter(() -> new Popup().feedback(Res.get("shared.messageSendingFailed", errorMessage))
+                                            .onClose(SendPrivateNotificationWindow.this::hide)
+                                            .show(), 100, TimeUnit.MILLISECONDS);
+                                }
+                            });
+                    if (wasKeyValid) {
+                        doClose();
+                    } else {
+                        UserThread.runAfter(() -> new Popup().warning(Res.get("shared.invalidKey"))
+                                .width(300)
+                                .show(), 100, TimeUnit.MILLISECONDS);
+                    }
+                } catch (IllegalArgumentException ex) { // the message cannot be signed
+                    UserThread.runAfter(() -> new Popup().warning(ex.getMessage()).show(), 100, TimeUnit.MILLISECONDS);
                 }
             }
         });

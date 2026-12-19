@@ -141,13 +141,17 @@ public class SendAlertMessageWindow extends Overlay<SendAlertMessageWindow> {
             }
             if (!isSoftwareUpdateCheckBox.isSelected() || versionOK) {
                 if (alertMessageTextArea.getText().length() > 0 && keyInputTextField.getText().length() > 0) {
-                    if (alertManager.addAlertMessageIfKeyIsValid(
-                            new Alert(alertMessageTextArea.getText(), isUpdate, isPreRelease, version),
-                            keyInputTextField.getText())
-                    )
-                        hide();
-                    else
-                        new Popup().warning(Res.get("shared.invalidKey")).width(300).show();
+                    try {
+                        if (alertManager.addAlertMessageIfKeyIsValid(
+                                new Alert(alertMessageTextArea.getText(), isUpdate, isPreRelease, version),
+                                keyInputTextField.getText())
+                        )
+                            hide();
+                        else
+                            new Popup().warning(Res.get("shared.invalidKey")).width(300).show();
+                    } catch (IllegalArgumentException ex) { // the message cannot be signed
+                        new Popup().warning(ex.getMessage()).show();
+                    }
                 }
             }
         });
