@@ -92,6 +92,7 @@ public class TradeInfo implements Payload {
     private final boolean isDepositsConfirmed;
     private final boolean isDepositsUnlocked;
     private final boolean isDepositsFinalized;
+    private final boolean depositAmountsValid;
     private final boolean isPaymentSent;
     private final boolean isPaymentReceived;
     private final boolean isPayoutPublished;
@@ -142,6 +143,7 @@ public class TradeInfo implements Payload {
         this.isDepositsConfirmed = builder.isDepositsConfirmed();
         this.isDepositsUnlocked = builder.isDepositsUnlocked();
         this.isDepositsFinalized = builder.isDepositsFinalized();
+        this.depositAmountsValid = builder.isDepositAmountsValid();
         this.isPaymentSent = builder.isPaymentSent();
         this.isPaymentReceived = builder.isPaymentReceived();
         this.isPayoutPublished = builder.isPayoutPublished();
@@ -212,6 +214,7 @@ public class TradeInfo implements Payload {
                 .withIsDepositsConfirmed(trade.isDepositsConfirmed())
                 .withIsDepositsUnlocked(trade.isDepositsUnlocked())
                 .withIsDepositsFinalized(trade.isDepositsFinalized())
+                .withDepositAmountsValid(trade.hasValidDepositAmounts())
                 .withIsPaymentSent(trade.isPaymentSent())
                 .withIsPaymentReceived(trade.isPaymentReceived())
                 .withIsPayoutPublished(trade.isPayoutPublished())
@@ -271,6 +274,7 @@ public class TradeInfo implements Payload {
                 .setIsDepositsConfirmed(isDepositsConfirmed)
                 .setIsDepositsUnlocked(isDepositsUnlocked)
                 .setIsDepositsFinalized(isDepositsFinalized)
+                .setHasValidDepositAmounts(depositAmountsValid)
                 .setIsPaymentSent(isPaymentSent)
                 .setIsPaymentReceived(isPaymentReceived)
                 .setIsCompleted(isCompleted)
@@ -324,6 +328,7 @@ public class TradeInfo implements Payload {
                 .withIsDepositsConfirmed(proto.getIsDepositsConfirmed())
                 .withIsDepositsUnlocked(proto.getIsDepositsUnlocked())
                 .withIsDepositsFinalized(proto.getIsDepositsFinalized())
+                .withDepositAmountsValid(proto.getHasValidDepositAmounts())
                 .withIsPaymentSent(proto.getIsPaymentSent())
                 .withIsPaymentReceived(proto.getIsPaymentReceived())
                 .withIsCompleted(proto.getIsCompleted())
@@ -376,6 +381,7 @@ public class TradeInfo implements Payload {
                 ", isDepositsConfirmed=" + isDepositsConfirmed + "\n" +
                 ", isDepositsUnlocked=" + isDepositsUnlocked + "\n" +
                 ", isDepositsFinalized=" + isDepositsFinalized + "\n" +
+                ", depositAmountsValid=" + depositAmountsValid + "\n" +
                 ", isPaymentSent=" + isPaymentSent + "\n" +
                 ", isPaymentReceived=" + isPaymentReceived + "\n" +
                 ", isPayoutPublished=" + isPayoutPublished + "\n" +

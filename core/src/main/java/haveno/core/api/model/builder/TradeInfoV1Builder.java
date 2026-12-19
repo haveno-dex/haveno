@@ -65,6 +65,7 @@ public final class TradeInfoV1Builder {
     private boolean isDepositsConfirmed;
     private boolean isDepositsUnlocked;
     private boolean isDepositsFinalized;
+    private boolean depositAmountsValid;
     private boolean isPaymentSent;
     private boolean isPaymentReceived;
     private boolean isPayoutPublished;
@@ -250,6 +251,11 @@ public final class TradeInfoV1Builder {
 
     public TradeInfoV1Builder withIsDepositsFinalized(boolean isDepositsFinalized) {
         this.isDepositsFinalized = isDepositsFinalized;
+        return this;
+    }
+
+    public TradeInfoV1Builder withDepositAmountsValid(boolean depositAmountsValid) {
+        this.depositAmountsValid = depositAmountsValid;
         return this;
     }
 
