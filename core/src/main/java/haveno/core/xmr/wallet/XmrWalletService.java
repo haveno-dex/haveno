@@ -150,6 +150,7 @@ public class XmrWalletService extends XmrWalletBase {
     private static final long POLL_TXS_TOLERANCE_MS = 1000 * 60 * 3; // request connection switch if txs not updated within 3 minutes
     private static final boolean TEST_STARTUP_SYNC_ERROR = false;
     private static final long INIT_WALLET_DELAY_MS = 5000;
+    private static final long MIN_LOCAL_STARTUP_SYNC_TIMEOUT_MS = 20000;
     private static final int NUM_CHECK_TX_KEY_ATTEMPTS = 3;
     private static final long CHECK_TX_KEY_ATTEMPT_DELAY_MS = 1000;
     private static final String THREAD_ID = XmrWalletService.class.getSimpleName();
@@ -2870,6 +2871,7 @@ public class XmrWalletService extends XmrWalletBase {
             if (isFirstSync || walletHeight.get() < xmrConnectionService.getTargetHeight() - 1) {
                 if (isFirstSync) log.info("Syncing main wallet from height " + getSyncFromHeight());
                 long startTime = System.currentTimeMillis();
+                if (initialSyncTimeoutMs != null && XmrConnectionService.isConnectionLocalHost(sourceWallet.getDaemonConnection())) initialSyncTimeoutMs = Math.max(initialSyncTimeoutMs, MIN_LOCAL_STARTUP_SYNC_TIMEOUT_MS);
                 syncWithProgress(initialSyncTimeoutMs);
                 if (isFirstSync) log.info("Done syncing main wallet in " + (System.currentTimeMillis() - startTime) + " ms");
             }
