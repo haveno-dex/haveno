@@ -28,6 +28,7 @@ import haveno.core.trade.Trade;
 import haveno.core.trade.messages.DepositRequest;
 import haveno.core.trade.messages.DepositResponse;
 import haveno.core.trade.protocol.TradePeer;
+import haveno.core.trade.protocol.TradeProtocol;
 import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.SendDirectMessageListener;
 import lombok.extern.slf4j.Slf4j;
@@ -40,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 public class ArbitratorProcessDepositRequest extends TradeTask {
@@ -168,6 +170,8 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
             // check timeout and extend just before relaying
             if (isTimedOut()) throw new RuntimeException("Trade protocol has timed out before relaying deposit txs for {} {}" + trade.getClass().getSimpleName() + " " + trade.getShortId());
             trade.addInitProgressStep();
+            long relayDeadlineMs = System.currentTimeMillis() + TimeUnit.SECONDS.toMillis(TradeProtocol.TRADE_STEP_TIMEOUT_SECONDS);
+            long relayDeadlineNs = System.nanoTime() + TimeUnit.SECONDS.toNanos(TradeProtocol.TRADE_STEP_TIMEOUT_SECONDS);
 
             // relay deposit txs, collecting hashes upfront so an error flush covers txs whose submit timed out
             boolean depositTxsRelayed = false;
@@ -186,6 +190,13 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
                     MoneroSubmitTxResult takerResult = monerod.submitTxHex(processModel.getTaker().getDepositTxHex(), true);
                     if (!takerResult.isGood()) throw new RuntimeException("Error submitting taker deposit tx: " + JsonUtils.serialize(takerResult));
                 }
+
+                // verify receipt independently of the traders' tx keys while the deposits are in the pool
+                trade.verifyDepositsBeforeRelay();
+
+                // check the deadline directly, since the timeout handler can be waiting for the wallet lock
+                // the wall clock counts time suspended and the monotonic clock ignores clock changes
+                if (isTimedOut() || System.currentTimeMillis() > relayDeadlineMs || System.nanoTime() - relayDeadlineNs > 0) throw new RuntimeException("Trade protocol timed out verifying deposits for trade " + trade.getShortId());
 
                 // relay txs
                 try {

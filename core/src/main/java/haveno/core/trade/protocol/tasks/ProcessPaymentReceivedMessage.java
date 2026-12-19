@@ -171,8 +171,8 @@ public class ProcessPaymentReceivedMessage extends TradeTask {
                         }
                     } else if (message.getPayoutTxId() != null && trade.isBuyer()) {
                         trade.processBuyerPayout(message.getPayoutTxId());
-                    } else {
-                        PaymentSentMessage paymentSentMessage = (trade.isArbitrator() ? trade.getBuyer() : trade.getArbitrator()).getPaymentSentMessage();
+                    } else if (trade.isBuyer()) { // the arbitrator must never co-sign a normal payout, even on reprocessing
+                        PaymentSentMessage paymentSentMessage = trade.getArbitrator().getPaymentSentMessage();
                         if (paymentSentMessage == null) throw new RuntimeException("Process model does not have payment sent message for " + trade.getClass().getSimpleName() + " " + trade.getId());
                         if (trade.getPayoutTxHex() == null) { // unsigned
                             log.info("{} {} verifying, signing, and publishing payout tx", trade.getClass().getSimpleName(), trade.getId());

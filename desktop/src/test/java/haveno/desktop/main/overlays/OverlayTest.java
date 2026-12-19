@@ -2410,6 +2410,8 @@ public class OverlayTest {
             Res.setup();
             when(trade.getId()).thenReturn("trade-123");
             when(trade.isBuyer()).thenReturn(true);
+            when(trade.hasValidDepositAmounts()).thenReturn(true);
+            when(trade.getDepositTxsUpdateCounter()).thenReturn(new SimpleIntegerProperty());
             when(trade.stateProperty()).thenReturn(state);
             when(trade.getState()).thenAnswer(invocation -> state.get());
             when(trade.payoutStateProperty()).thenReturn(payout);
@@ -2522,6 +2524,18 @@ public class OverlayTest {
             source.clear();
             showPaymentDetailsEarly.put(trade.getId(), true);
             assertTrue(filtered.isEmpty());
+        }
+
+        @Test
+        void waitsForVerifiedDepositsBeforePromptingPayment() {
+            when(trade.hasValidDepositAmounts()).thenReturn(false);
+            when(trade.isDepositsUnlocked()).thenReturn(true);
+            when(trade.isDepositsFinalized()).thenReturn(true);
+            state.set(Trade.State.DEPOSIT_TXS_FINALIZED_IN_BLOCKCHAIN);
+            assertFalse(item.match("send payment"));
+            when(trade.hasValidDepositAmounts()).thenReturn(true);
+            trade.getDepositTxsUpdateCounter().set(1);
+            assertTrue(item.match("send payment"));
         }
 
         @Test
@@ -4489,6 +4503,22 @@ public class OverlayTest {
         }
 
         @Test
+        void doesNotPromptPaymentForInvalidDeposits() {
+            notificationCenter.onAllServicesAndViewsInitialized();
+            Trade trade = addTrade(false);
+            when(trade.hasValidDepositAmounts()).thenReturn(false);
+            seenUpdates.put("NotificationCenter_DEPOSITS_PUBLISHED" + trade.getId(), true);
+            try (MockedConstruction<Notification> notifications = mockNotifications()) {
+                setPhase(trade, Trade.Phase.DEPOSITS_UNLOCKED);
+                assertTrue(notificationCenter.unreadPortfolioProperty().get());
+                setPhase(trade, Trade.Phase.DEPOSITS_FINALIZED);
+                assertTrue(notifications.constructed().isEmpty());
+                seenUpdates.put("NotificationCenter_DEPOSITS_FINALIZED" + trade.getId(), true);
+                assertFalse(notificationCenter.unreadPortfolioProperty().get());
+            }
+        }
+
+        @Test
         void retainsLatestMilestoneAfterRestartWithoutReplayingAnOlderToast() {
             Trade buyer = addTrade(true);
             Trade seller = addTrade(true);
@@ -5301,6 +5331,7 @@ public class OverlayTest {
 
         private Trade addTrade(boolean maker) {
             Trade trade = mock(Trade.class);
+            when(trade.hasValidDepositAmounts()).thenReturn(true);
             when(trade.getId()).thenReturn("trade-" + nextTradeId++);
             when(trade.isMaker()).thenReturn(maker);
             when(trade.getChatMessages()).thenReturn(FXCollections.observableArrayList());

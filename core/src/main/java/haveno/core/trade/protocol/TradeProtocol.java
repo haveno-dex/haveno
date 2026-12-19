@@ -1607,6 +1607,10 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
     }
 
     public boolean isPubKeyValid(DecryptedMessageWithPubKey message) {
+        // require the payment message itself to come from the trader who signed it
+        if (message.getNetworkEnvelope() instanceof PaymentReceivedMessage && trade.getVerifiedTradePeer(message) != trade.getSeller()) return false;
+        if (message.getNetworkEnvelope() instanceof PaymentSentMessage && trade.getVerifiedTradePeer(message) != trade.getBuyer()) return false;
+
         if (this instanceof ArbitratorProtocol) {
 
             // valid if traders unknown

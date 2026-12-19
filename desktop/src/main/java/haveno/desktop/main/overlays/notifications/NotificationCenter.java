@@ -611,10 +611,10 @@ public class NotificationCenter {
             message = Res.get(cancelEvent, HavenoUtils.formatXmr(trade.getReservedAmount(), true));
         } else if (isPayer && depositsFinalized) {
             event = Trade.Phase.DEPOSITS_FINALIZED.name();
-            message = Res.get("notification.trade.finalized", Trade.NUM_BLOCKS_DEPOSITS_FINALIZED);
+            message = trade.hasValidDepositAmounts() ? Res.get("notification.trade.finalized", Trade.NUM_BLOCKS_DEPOSITS_FINALIZED) : null;
         } else if (isPayer && phase.ordinal() >= Trade.Phase.DEPOSITS_UNLOCKED.ordinal()) {
             event = Trade.Phase.DEPOSITS_UNLOCKED.name();
-            message = Res.get("notification.trade.unlocked");
+            message = trade.hasValidDepositAmounts() ? Res.get("notification.trade.unlocked") : null;
         } else if (trade.isSeller() && phase.ordinal() >= Trade.Phase.PAYMENT_SENT.ordinal()) {
             event = Trade.Phase.PAYMENT_SENT.name();
             message = Res.get("notification.trade.paymentSent");

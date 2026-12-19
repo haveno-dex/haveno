@@ -76,7 +76,7 @@ public class PendingTradesListItem implements FilterableListItem {
     private final Trade trade;
     @Getter
     private final ObjectBinding<TradeStatus> tradeStatus;
-    private final InvalidationListener cancelListener; // held here, as it is observed weakly
+    private final InvalidationListener statusListener; // held here, as it is observed weakly
 
     public PendingTradesListItem(Trade trade, CoinFormatter btcFormatter, ObservableMap<String, Boolean> showPaymentDetailsEarly) {
         this.trade = trade;
@@ -86,11 +86,12 @@ public class PendingTradesListItem implements FilterableListItem {
                 trade.stateProperty(), trade.payoutStateProperty(), trade.disputeStateProperty(), trade.tradePeriodStateProperty(),
                 showPaymentDetailsEarly);
 
-        // the cancel states change off the user thread
-        cancelListener = observable -> UserThread.execute(tradeStatus::invalidate);
+        // deposits and cancel states change off the user thread
+        statusListener = observable -> UserThread.execute(tradeStatus::invalidate);
         if (!trade.isArbitrator()) {
-            trade.getSelf().getCancelStateProperty().addListener(new WeakInvalidationListener(cancelListener));
-            trade.getTradePeer().getCancelStateProperty().addListener(new WeakInvalidationListener(cancelListener));
+            trade.getSelf().getCancelStateProperty().addListener(new WeakInvalidationListener(statusListener));
+            trade.getTradePeer().getCancelStateProperty().addListener(new WeakInvalidationListener(statusListener));
+            if (trade.isBuyer()) trade.getDepositTxsUpdateCounter().addListener(new WeakInvalidationListener(statusListener));
         }
     }
 
@@ -172,6 +173,7 @@ public class PendingTradesListItem implements FilterableListItem {
         if (trade.isDepositsUnlocked()) {
             if (trade.isCancelActionable()) return trade.isCancelAgreed() ? TradeStatus.CANCEL_AGREED : TradeStatus.CANCEL_REQUESTED;
             if (trade.isSeller()) return TradeStatus.WAITING_BUYER;
+            if (!trade.hasValidDepositAmounts()) return TradeStatus.UPDATING;
             boolean recommendedWait = HavenoUtils.RECOMMEND_CONFIRMATIONS_BEFORE_SENDING_PAYMENT &&
                     !trade.isDepositsFinalized() && !showPaymentDetailsEarly;
             return recommendedWait ? TradeStatus.RECOMMENDED_WAIT : TradeStatus.SEND_PAYMENT;

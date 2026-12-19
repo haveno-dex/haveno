@@ -1376,7 +1376,7 @@ public class XmrWalletService extends XmrWalletBase {
     }
 
     // TODO: old bug in atomic unit conversion could cause fractional difference error, remove this in future release, maybe re-sign all offers then
-    private static boolean equalsWithinFractionError(BigInteger a, BigInteger b) {
+    public static boolean equalsWithinFractionError(BigInteger a, BigInteger b) {
         return a.subtract(b).abs().compareTo(new BigInteger("1")) <= 0;
     }
 

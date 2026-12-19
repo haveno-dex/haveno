@@ -113,6 +113,11 @@ public class BuyerProtocol extends DisputeProtocol {
             return;
         }
 
+        if (!trade.hasValidDepositAmounts()) {
+            errorMessageHandler.handleErrorMessage("Cannot confirm payment sent without valid deposits for trade " + trade.getShortId());
+            return;
+        }
+
         // advance trade state unless the buyer signed the cancel payout, which may be published
         if (!cancelLock.tryLock()) {
             errorMessageHandler.handleErrorMessage("Cannot confirm payment sent for " + trade.getClass().getSimpleName() + " " + trade.getShortId() + " while it is being canceled");
