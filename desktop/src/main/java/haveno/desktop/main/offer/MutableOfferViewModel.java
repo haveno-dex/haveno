@@ -678,11 +678,11 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
 
     public void onPaymentAccountSelected(PaymentAccount paymentAccount) {
         dataModel.onPaymentAccountSelected(paymentAccount);
-        if (amount.get() != null)
-            amountValidationResult.set(isXmrInputValid(amount.get()));
 
         xmrValidator.setMaxValue(dataModel.paymentAccount.getPaymentMethod().getMaxTradeLimit(dataModel.getTradeCurrencyCode().get()));
         xmrValidator.setMaxTradeLimit(dataModel.getMaxTradeLimit());
+        if (amount.get() != null)
+            amountValidationResult.set(isXmrInputValid(amount.get()));
 
         securityDepositValidator.setPaymentAccount(paymentAccount);
     }

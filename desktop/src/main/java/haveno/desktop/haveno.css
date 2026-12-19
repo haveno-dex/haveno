@@ -687,6 +687,12 @@ tree-table-view:focused {
     -fx-font-size: 1em;
 }
 
+/* a locked field shows its error at full strength */
+.jfx-text-field:disabled:error,
+.jfx-text-field:disabled:error .error-label {
+    -fx-opacity: 1;
+}
+
 /* informational note below an input, matching the error label's rendered size but neutral */
 .field-info-label {
     -fx-text-fill: -bs-rd-font-light;

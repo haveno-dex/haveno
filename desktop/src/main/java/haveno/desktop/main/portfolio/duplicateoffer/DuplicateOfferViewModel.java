@@ -77,6 +77,7 @@ class DuplicateOfferViewModel extends MutableOfferViewModel<DuplicateOfferDataMo
     public void activate() {
         super.activate();
         dataModel.populateData(offer);
+        onPaymentAccountSelected(getPaymentAccount()); // apply the limits of the offer's account
 
         long triggerPriceAsLong = dataModel.getTriggerPrice();
         dataModel.setTriggerPrice(triggerPriceAsLong);
