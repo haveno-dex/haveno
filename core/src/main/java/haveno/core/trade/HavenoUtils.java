@@ -724,7 +724,11 @@ public class HavenoUtils {
     }
 
     public static boolean isTxNotPossible(Throwable t) {
-        return t.getMessage() != null && t.getMessage().toLowerCase().contains("tx not possible");
+        return isTxNotPossible(t.getMessage());
+    }
+
+    public static boolean isTxNotPossible(String message) {
+        return message != null && message.toLowerCase().contains("tx not possible");
     }
 
     public static boolean isTransactionRejected(Throwable t) {

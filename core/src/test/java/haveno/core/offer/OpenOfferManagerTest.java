@@ -104,6 +104,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 
 import static com.natpryce.makeiteasy.MakeItEasy.make;
 import static com.natpryce.makeiteasy.MakeItEasy.with;
@@ -1335,12 +1336,12 @@ public class OpenOfferManagerTest {
             OpenOfferManager manager = new OpenOfferManager(coreContext, null, user, mock(P2PService.class), mock(XmrConnectionService.class), null, walletService, null, mock(OfferBookService.class),
                     mock(ClosedTradableManager.class), null, null, null, null, null, null, null, persistenceManager, signedOfferPersistenceManager, witnessService);
             manager.getObservableList().add(openOffer);
-            var processOffer = OpenOfferManager.class.getDeclaredMethod("processOffer", List.class, OpenOffer.class, TransactionResultHandler.class, ErrorMessageHandler.class);
+            var processOffer = OpenOfferManager.class.getDeclaredMethod("processOffer", List.class, OpenOffer.class, Consumer.class, TransactionResultHandler.class, ErrorMessageHandler.class);
             processOffer.setAccessible(true);
             for (boolean failed : List.of(false, true)) {
                 scheduledTx.setIsFailed(failed);
                 CompletableFuture<String> error = new CompletableFuture<>();
-                processOffer.invoke(manager, List.of(openOffer, clone), openOffer, (TransactionResultHandler) transaction -> error.complete(null), (ErrorMessageHandler) error::complete);
+                processOffer.invoke(manager, List.of(openOffer, clone), openOffer, null, (TransactionResultHandler) transaction -> error.complete(null), (ErrorMessageHandler) error::complete);
                 assertNull(error.get(10, TimeUnit.SECONDS));
                 assertEquals(failed ? List.of(remainingTx.getHash()) : List.of(scheduledTx.getHash(), remainingTx.getHash()), openOffer.getScheduledTxHashes());
                 assertEquals(openOffer.getScheduledTxHashes(), clone.getScheduledTxHashes());
@@ -1413,10 +1414,12 @@ public class OpenOfferManagerTest {
             OpenOfferManager manager = new OpenOfferManager(coreContext, null, user, mock(P2PService.class), mock(XmrConnectionService.class), null, walletService, null, mock(OfferBookService.class),
                     mock(ClosedTradableManager.class), null, null, null, null, null, null, null, persistenceManager, signedOfferPersistenceManager, witnessService);
             manager.getObservableList().add(openOffer);
-            var processOffer = OpenOfferManager.class.getDeclaredMethod("processOffer", List.class, OpenOffer.class, TransactionResultHandler.class, ErrorMessageHandler.class);
-            processOffer.setAccessible(true);
+            List<OpenOffer> reserveFailures = new ArrayList<>();
+            manager.setReserveFailureHandler(reserveFailures::add);
+            var processOffers = OpenOfferManager.class.getDeclaredMethod("processOffers", boolean.class, TransactionResultHandler.class, ErrorMessageHandler.class);
+            processOffers.setAccessible(true);
             CompletableFuture<String> error = new CompletableFuture<>();
-            processOffer.invoke(manager, List.of(openOffer), openOffer, (TransactionResultHandler) transaction -> error.complete(null), (ErrorMessageHandler) error::complete);
+            processOffers.invoke(manager, true, (TransactionResultHandler) transaction -> error.complete(null), (ErrorMessageHandler) error::complete);
             String errorMessage = error.get(10, TimeUnit.SECONDS);
             if (hasSplitOutput && splitOutputTx.isLocked()) {
                 assertNull(errorMessage);
@@ -1427,11 +1430,13 @@ public class OpenOfferManagerTest {
             }
             OpenOffer.State state = openOffer.getState();
             if (state == OpenOffer.State.CANCELED) {
+                assertEquals(List.of(openOffer), reserveFailures);
                 canceled.get(5, TimeUnit.SECONDS); // wait for cancellation to release funds before restoring globals
                 assertTrue(manager.getOpenOffer(openOffer.getId()).isEmpty());
                 assertEquals(amountNeeded.add(excessBalance), manager.getUnallocatedBalance());
                 verify(walletService, times(2)).thawOutputs(splitKeyImages);
             } else {
+                assertTrue(reserveFailures.isEmpty());
                 assertTrue(manager.getOpenOffer(openOffer.getId()).isPresent());
                 assertEquals(excessBalance, manager.getUnallocatedBalance());
             }
