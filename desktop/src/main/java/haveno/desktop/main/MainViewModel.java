@@ -417,6 +417,9 @@ public class MainViewModel implements ViewModel, HavenoSetup.HavenoSetupListener
                 .show());
         tradeManager.setLockedUpFundsHandler(msg -> new Popup().width(850).warning(msg).show());
 
+        openOfferManager.setReserveFailureHandler(offer -> UserThread.execute(() ->
+                new Popup().warning(Res.get("createOffer.reserveFailure", offer.getShortId())).show()));
+
         havenoSetup.setDisplayUpdateHandler((alert, key) -> new DisplayUpdateDownloadWindow(alert, config)
                 .actionButtonText(Res.get("displayUpdateDownloadWindow.button.downloadLater"))
                 .onAction(() -> {
