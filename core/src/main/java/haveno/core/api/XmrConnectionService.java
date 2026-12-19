@@ -1068,6 +1068,10 @@ public final class XmrConnectionService {
 
     // ---------------------------- STATIC UTILS -----------------------------
 
+    public static boolean isConnectionLocalHost(MoneroRpcConnection connection) {
+        return connection != null && NetworkUtils.isLocalHost(connection.getUri());
+    }
+
     protected static boolean isProxyApplied(MoneroRpcConnection connection) {
         if (connection == null) return false;
         return connection.isOnion() || (HavenoUtils.preferences.getUseTorForXmr().isUseTorForXmr() && !NetworkUtils.isPrivateIp(connection.getUri()));
@@ -1141,10 +1145,6 @@ public final class XmrConnectionService {
     private void doneDownload() {
         wasMonerodSynced = true;
         downloadListener.doneDownload();
-    }
-
-    private boolean isConnectionLocalHost(MoneroRpcConnection connection) {
-        return connection != null && NetworkUtils.isLocalHost(connection.getUri());
     }
 
     // Disable TLS verification: a node never holds the user's keys, its data is validated by the wallet, and monerod's
