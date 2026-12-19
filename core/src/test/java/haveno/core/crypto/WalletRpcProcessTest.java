@@ -220,7 +220,7 @@ public class WalletRpcProcessTest extends AbstractAccountTest {
         Method restart = HavenoExecutable.class.getDeclaredMethod("shutDownNoPersist", Runnable.class, boolean.class);
         restart.setAccessible(true);
         try {
-            for (String outcome : List.of("success", "check failure", "check error", "recheck failure", "service failure")) {
+            for (String outcome : List.of("success", "check failure", "check error", "legacy data", "recheck failure", "service failure")) {
                 for (String stop : List.of("none", "shutdown", "restart")) {
                     CountDownLatch checking = new CountDownLatch(1);
                     CountDownLatch resume = new CountDownLatch(1);
@@ -266,7 +266,9 @@ public class WalletRpcProcessTest extends AbstractAccountTest {
                                 }
                             }));
                     Injector injector = mock(Injector.class);
-                    doReturn(mock(CoreAccountService.class)).when(injector).getInstance(CoreAccountService.class);
+                    CoreAccountService account = mock(CoreAccountService.class);
+                    if (outcome.equals("legacy data")) doThrow(failure).when(account).checkForLegacyMainnetData();
+                    doReturn(account).when(injector).getInstance(CoreAccountService.class);
                     setField(HavenoExecutable.class, executable, "injector", injector);
                     try {
                         CompletableFuture.runAsync(() -> {
@@ -297,7 +299,7 @@ public class WalletRpcProcessTest extends AbstractAccountTest {
                             assertFalse(completed.isDone());
                             assertNull(reportedFailure.get());
                         }
-                        int expectedLogins = stop.equals("none") && !outcome.startsWith("check") ? 1 : 0;
+                        int expectedLogins = stop.equals("none") && !outcome.startsWith("check") && !outcome.equals("legacy data") ? 1 : 0;
                         assertEquals(expectedLogins, logins.get());
                         assertEquals(expectedLogins == 1 ? 2 : 1, checks.get());
                         assertEquals(expectedLogins == 1 && !outcome.equals("recheck failure") ? 1 : 0, reads.get());

@@ -199,8 +199,8 @@ public abstract class HavenoExecutable implements GracefulShutDownHandler, Haven
             @Override public void onWalletRestored(Runnable onShutdown) { restart(onShutdown); }
         });
 
-        // check for existing wallet processes off the user thread before login can start services or validate a seed
-        checkForRunningWalletProcessesAsync(this::login);
+        // check wallet processes and account directories off the user thread before login can create an account
+        checkWalletStartupAsync(this::login);
     }
 
     protected void checkForRunningWalletProcesses() {
@@ -208,11 +208,12 @@ public abstract class HavenoExecutable implements GracefulShutDownHandler, Haven
     }
 
     // check off the user thread, then continue on it unless the check failed or a shutdown or restart intervened
-    private void checkForRunningWalletProcessesAsync(Runnable onPassed) {
+    private void checkWalletStartupAsync(Runnable onPassed) {
         new Thread(() -> {
             Throwable failure = null;
             try {
                 checkForRunningWalletProcesses();
+                accountService.checkForLegacyMainnetData();
             } catch (Throwable e) {
                 failure = e;
             }
@@ -254,7 +255,7 @@ public abstract class HavenoExecutable implements GracefulShutDownHandler, Haven
             try {
                 if (!isReadOnly && loginFuture.get()) {
                     // another instance may have started during a long login, so check again before reading data and starting services
-                    checkForRunningWalletProcessesAsync(() -> readAllPersisted(this::startApplicationUnlessRestarting));
+                    checkWalletStartupAsync(() -> readAllPersisted(this::startApplicationUnlessRestarting));
                 } else {
                     log.warn("Running application in readonly mode");
                     startApplicationUnlessRestarting();

@@ -2,6 +2,21 @@
 
 This document is a guide for Haveno users.
 
+## Upgrading a Turkish or Azerbaijani Mainnet Account
+
+Older versions could save an account in `xmr_maınnet` (dotless `ı`). Haveno now uses `xmr_mainnet` (dotted `i`) in every language. If Haveno reports older account data, recover the whole account promptly. Trade deadlines still apply.
+
+1. Close every instance of Haveno and wait for its wallet processes to exit. Back up the entire application data directory shown in the warning.
+2. Identify the account you need. If you are unsure which folder to use, keep both intact and ask your network's support team for help.
+3. Move the other folder to a safe location outside the application data directory, even if it looks empty. Name the chosen folder `xmr_mainnet`. Never merge the folders, nest one inside the other, or rename individual wallet files.
+4. Restart Haveno and check your existing trades. On Linux, run Haveno under a UTF-8 locale so trade wallet files named with `İ` or `ı` are found.
+
+For an older API backup, check the top-level folder names before restoring. The API skips non-ASCII top-level names. If you see `xmr_maınnet`, work on a copy of the backup. Keep only the chosen mainnet folder in that copy and name it `xmr_mainnet`. Keep the original backup intact. On Linux, restore under a UTF-8 locale so trade wallet files named with `İ` or `ı` are not skipped.
+
+**Funded trades** keep their original IDs and wallets. If the seller confirmed payment before upgrading and the payout is still pending, the buyer may need to reconnect to complete it. If the payout remains stuck, use the trade's dispute process.
+
+**Open offers** with `İ` or `ı` in their ID prefix cannot be taken on versions that require ASCII offer IDs. Cancel and recreate only those unfilled offers to make them available again.
+
 ## Clearing Old Trade Details
 
 The "Clear sensitive data after (days)" preference removes payment details from eligible completed trades in active history. Haveno automatically migrates older history files to `db/ClosedTradesStore` and removes obsolete copies after successful migration, retaining copies that may be needed for recovery.
