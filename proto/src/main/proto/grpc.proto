@@ -982,6 +982,7 @@ message TradeInfo {
     bool is_deposits_confirmed = 26;
     bool is_deposits_unlocked = 27;
     bool is_deposits_finalized = 43;
+    bool has_valid_deposit_amounts = 49; // recheck this and is_deposits_unlocked immediately before sending payment
     bool is_payment_sent = 28;
     bool is_payment_received = 29;
     bool is_payout_published = 30;

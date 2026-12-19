@@ -30,6 +30,9 @@ import haveno.common.handlers.ResultHandler;
 import haveno.common.proto.network.NetworkEnvelope;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
+import haveno.core.api.model.OfferInfo;
+import haveno.core.api.model.TradeInfo;
+import haveno.core.locale.Res;
 import haveno.core.network.MessageState;
 import haveno.core.offer.Offer;
 import haveno.core.offer.OfferDirection;
@@ -483,6 +486,32 @@ public class TradeTest {
         assertTrue(trade.hasValidDepositAmounts());
         trade.getSeller().getDepositTx().getIncomingTransfers().get(0).setAmount(BigInteger.valueOf(AMOUNT));
         assertFalse(trade.hasValidDepositAmounts());
+    }
+
+    @Test
+    public void testTradeInfoReportsDepositAmountsSeparatelyFromUnlock() {
+        Res.setup();
+        Trade trade = fundedTrade(false);
+        trade.setState(Trade.State.DEPOSIT_TXS_UNLOCKED_IN_BLOCKCHAIN);
+        Offer offer = trade.getOffer();
+        when(offer.getShortId()).thenReturn("offer");
+        when(offer.getCounterCurrencyCode()).thenReturn("USD");
+        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.ZELLE);
+        when(offer.getMakerFee(trade.getAmount())).thenReturn(BigInteger.ZERO);
+        when(offer.getTakerFee(trade.getAmount())).thenReturn(BigInteger.ZERO);
+        OfferInfo offerInfo = OfferInfo.fromProto(haveno.proto.grpc.OfferInfo.getDefaultInstance());
+        try (MockedStatic<OfferInfo> offers = mockStatic(OfferInfo.class)) {
+            offers.when(() -> OfferInfo.toOfferInfo(offer, false)).thenReturn(offerInfo);
+            assertTrue(TradeInfo.toTradeInfo(trade).toProtoMessage().getHasValidDepositAmounts());
+
+            trade.getSeller().getDepositTx().getIncomingTransfers().get(0).setAmount(BigInteger.valueOf(AMOUNT));
+            var info = TradeInfo.toTradeInfo(trade).toProtoMessage();
+            assertTrue(info.getIsDepositsUnlocked());
+            assertFalse(info.getHasValidDepositAmounts());
+
+            trade.getSeller().setDepositTx(null);
+            assertFalse(TradeInfo.toTradeInfo(trade).toProtoMessage().getHasValidDepositAmounts());
+        }
     }
 
     @Test
