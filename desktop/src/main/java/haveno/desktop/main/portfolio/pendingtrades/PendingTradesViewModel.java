@@ -199,6 +199,12 @@ public class PendingTradesViewModel extends ActivatableWithDataModel<PendingTrad
                 tradeStateSubscription = EasyBind.subscribe(trade.stateProperty(), state -> {
                     onTradeStateChanged(state);
                 });
+                // restored trades can already be unlocked before the wallet reports the amounts
+                if (trade.isBuyer()) {
+                    tradeStateSubscription = tradeStateSubscription.and(EasyBind.subscribe(trade.getDepositTxsUpdateCounter(), count -> UserThread.execute(() -> {
+                        if (trade == selectedItem.getTrade() && trade.isDepositsUnlocked() && !trade.isPaymentSent()) onTradeStateChanged(trade.getState());
+                    })));
+                }
                 paymentAccountDecryptedSubscription = EasyBind.subscribe(trade.getProcessModel().getPaymentAccountDecryptedProperty(), decrypted -> {
                     refresh();
                 });
@@ -421,7 +427,7 @@ public class PendingTradesViewModel extends ActivatableWithDataModel<PendingTrad
             case DEPOSIT_TXS_UNLOCKED_IN_BLOCKCHAIN:
             case DEPOSIT_TXS_FINALIZED_IN_BLOCKCHAIN:
                 if (trade.isPayoutPublished()) break; // stay on the last step if canceled or arbitrated before the payment
-                buyerState.set(BuyerState.STEP2);
+                buyerState.set(trade.isBuyer() && !trade.hasValidDepositAmounts() ? BuyerState.STEP1 : BuyerState.STEP2);
                 sellerState.set(SellerState.STEP2);
                 break;
 

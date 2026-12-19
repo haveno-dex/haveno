@@ -171,8 +171,8 @@ public class ProcessPaymentReceivedMessage extends TradeTask {
                         }
                     } else if (message.getPayoutTxId() != null && trade.isBuyer()) {
                         trade.processBuyerPayout(message.getPayoutTxId());
-                    } else {
-                        PaymentSentMessage paymentSentMessage = (trade.isArbitrator() ? trade.getBuyer() : trade.getArbitrator()).getPaymentSentMessage();
+                    } else if (trade.isBuyer()) {
+                        PaymentSentMessage paymentSentMessage = trade.getArbitrator().getPaymentSentMessage();
                         if (paymentSentMessage == null) throw new RuntimeException("Process model does not have payment sent message for " + trade.getClass().getSimpleName() + " " + trade.getId());
                         if (trade.getPayoutTxHex() == null) { // unsigned
                             log.info("{} {} verifying, signing, and publishing payout tx", trade.getClass().getSimpleName(), trade.getId());
@@ -181,6 +181,8 @@ public class ProcessPaymentReceivedMessage extends TradeTask {
                             log.info("{} {} re-verifying and publishing signed payout tx", trade.getClass().getSimpleName(), trade.getId());
                             trade.processPayoutTx(trade.getPayoutTxHex(), false, true);
                         }
+                    } else if (canArbitratorSignPayout(message)) {
+                        trade.processPayoutTx(message.getUnsignedPayoutTxHex(), true, true);
                     }
                 } catch (Exception e) {
                     HavenoUtils.waitFor(trade.getXmrConnectionService().getRefreshPeriodMs()); // wait to see published tx
@@ -190,5 +192,14 @@ public class ProcessPaymentReceivedMessage extends TradeTask {
                 }
             }
         }
+    }
+
+    private boolean canArbitratorSignPayout(PaymentReceivedMessage message) {
+        // recheck the seller's authorization on every attempt, never substitute a cached payout
+        return trade.isArbitrator() && trade.getDisputeState() == Trade.DisputeState.NO_DISPUTE &&
+                trade.getPayoutTxHex() == null && trade.getContractHash() != null &&
+                message.getUnsignedPayoutTxHex() != null && message.getPaymentSentMessage() != null &&
+                message.getArbitratorPayoutSignature() != null && HavenoUtils.isSignatureValid(trade.getSeller().getPubKeyRing(),
+                        message.getArbitratorPayoutSignaturePayload(trade.getContractHash()), message.getArbitratorPayoutSignature());
     }
 }

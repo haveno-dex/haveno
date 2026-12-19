@@ -158,9 +158,12 @@ public abstract class SellerSendPaymentReceivedMessage extends SendMailboxMessag
 
             // sign message
             try {
-                String messageAsJson = JsonUtil.objectToJson(message);
-                byte[] sig = Sig.sign(processModel.getP2PService().getKeyRing().getSignatureKeyPair().getPrivate(), messageAsJson.getBytes(Charsets.UTF_8));
-                message.setSellerSignature(sig);
+                var key = processModel.getP2PService().getKeyRing().getSignatureKeyPair().getPrivate();
+                message.setSellerSignature(Sig.sign(key, JsonUtil.objectToJson(message).getBytes(Charsets.UTF_8)));
+                if (getReceiver() == trade.getArbitrator() && unsignedPayoutTxHex != null &&
+                        trade.getDisputeState() == Trade.DisputeState.NO_DISPUTE && trade.getContractHash() != null) {
+                    message.setArbitratorPayoutSignature(Sig.sign(key, message.getArbitratorPayoutSignaturePayload(trade.getContractHash())));
+                }
                 getReceiver().setPaymentReceivedMessage(message);
                 trade.requestPersistence();
             } catch (Exception e) {

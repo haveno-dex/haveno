@@ -60,7 +60,7 @@ public class TakerSendInitTradeRequestToMaker extends TradeTask {
             String challenge = model.getChallenge();
 
             // taker signs offer using offer id as nonce to avoid challenge protocol
-            byte[] sig = HavenoUtils.sign(p2PService.getKeyRing(), offer.getId());
+            byte[] sig = HavenoUtils.signOfferId(p2PService.getKeyRing(), offer.getId());
 
             // taker identifies its payment account witness if the offer requires a signed account
             byte[] accountAgeWitnessHash = offer.requiresSignedTaker() ? processModel.getAccountAgeWitnessService().getMyWitnessHash(processModel.getPaymentAccountPayload(trade.getSelf().getPaymentAccountId())) : null;

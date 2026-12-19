@@ -350,6 +350,7 @@ public class OfferBookService {
     private void addStoredOffer(ProtectedStorageEntry protectedStorageEntry, Map<NodeAddress, Arbitrator> arbitrators, boolean rescan) {
         if (!(protectedStorageEntry.getProtectedStoragePayload() instanceof OfferPayload)) return;
         OfferPayload offerPayload = (OfferPayload) protectedStorageEntry.getProtectedStoragePayload();
+        if (!OfferRestrictions.isValidOfferId(offerPayload.getId())) return;
         Offer offer = new Offer(offerPayload);
         offer.setPriceFeedService(priceFeedService);
         synchronized (validOffers) {

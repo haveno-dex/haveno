@@ -56,6 +56,9 @@ public class BuyerStep1View extends TradeStepView {
 
     @Override
     protected String getInfoText() {
+        if (trade.isDepositsConfirmed() && !trade.hasValidDepositAmounts()) {
+            return trade.hasErrorMessage() ? trade.getErrorMessage() : Res.get("portfolio.pending.tradeView.awaitingInformation");
+        }
         return Res.get("portfolio.pending.step1.info.you", getNumMinutesToUnlock());
     }
 
