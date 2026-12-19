@@ -57,6 +57,7 @@ public class DuplicateOfferViewModelTest {
     private DuplicateOfferViewModel model;
     private PriceFeedService priceFeedService;
     private PaymentAccount paymentAccount;
+    private XmrValidator xmrValidator;
 
     @BeforeEach
     public void setUp() {
@@ -69,7 +70,7 @@ public class DuplicateOfferViewModelTest {
         GlobalSettings.setDefaultTradeCurrency(xmr);
         Res.setup();
 
-        final XmrValidator xmrValidator = new XmrValidator();
+        xmrValidator = new XmrValidator();
         xmrValidator.setMinValue(Restrictions.getMinTradeAmount());
 
         XmrWalletService xmrWalletService = mock(XmrWalletService.class);
@@ -191,6 +192,18 @@ public class DuplicateOfferViewModelTest {
         activateDuplicate(payload);
         assertEquals("0.1106", model.amount.get()); // 67 USD at 606
         assertEquals(model.amount.get(), model.minAmount.get());
+    }
+
+    @Test
+    public void testActivateValidatesAmountAgainstOfferAccountLimit() {
+        xmrValidator.setMaxTradeLimit(HavenoUtils.xmrToAtomicUnits(3)); // limit of the account selected before
+        OfferPayload payload = fixedAmountPayload();
+        when(payload.getPrice()).thenReturn(Price.parse("USD", "300").getValue());
+        when(payload.getAmount()).thenReturn(HavenoUtils.xmrToAtomicUnits(5).longValueExact());
+        when(payload.getMinAmount()).thenReturn(HavenoUtils.xmrToAtomicUnits(5).longValueExact());
+
+        activateDuplicate(payload);
+        assertEquals("5.00", model.amount.get());
     }
 
     @Test
