@@ -131,6 +131,16 @@ public class PrivateNotificationManagerTest {
         assertEquals(valid, notifications.privateNotificationProperty().get());
     }
 
+    @Test
+    public void messagesOfWitnessHashLengthAreNotSigned() {
+        String message = "Please update Haveno";
+        assertEquals(20, message.getBytes(StandardCharsets.UTF_8).length);
+        AlertManager alerts = new AlertManager(mock(P2PService.class), null, mock(User.class), false, false);
+        assertThrows(IllegalArgumentException.class, () -> alerts.addAlertMessageIfKeyIsValid(new Alert(message, false, false, "1.0.0"), ""));
+        assertThrows(IllegalArgumentException.class, () -> manager.sendPrivateNotificationMessageIfKeyIsValid(
+                new PrivateNotificationPayload(message), null, address, "", null));
+    }
+
     private Alert signedAlert(ECKey key, String message, long date) {
         Alert alert = new Alert(message, false, false, "1.0.0");
         alert.setSigAndPubKey("legacy-signature", Sig.generateKeyPair().getPublic());
