@@ -58,7 +58,7 @@ public class SendOfferAvailabilityRequest extends Task<OfferAvailabilityModel> {
             String payoutAddress = model.getPayoutAddress();
 
             // taker signs offer using offer id as nonce to avoid challenge protocol
-            byte[] sig = HavenoUtils.sign(model.getP2PService().getKeyRing(), offer.getId());
+            byte[] sig = HavenoUtils.signOfferId(p2PService.getKeyRing(), offer.getId());
 
             // taker identifies its payment account witness if the offer requires a signed account
             byte[] accountAgeWitnessHash = offer.requiresSignedTaker() ? model.getAccountAgeWitnessService().getMyWitnessHash(user.getPaymentAccount(takerPaymentAccountId).getPaymentAccountPayload()) : null;

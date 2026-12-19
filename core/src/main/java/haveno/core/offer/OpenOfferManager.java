@@ -1938,7 +1938,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         if (!request.getPubKeyRing().equals(request.getOfferPayload().getPubKeyRing())
                 || !peer.equals(request.getSenderNodeAddress())
                 || !peer.equals(request.getOfferPayload().getOwnerNodeAddress())
-                || request.getOfferId().isEmpty() || !request.getOfferId().equals(request.getOfferPayload().getId())) {
+                || !OfferRestrictions.isValidOfferId(request.getOfferPayload().getId())
+                || !request.getOfferPayload().getId().equals(request.getOfferId())) {
             sendAckMessage(request.getClass(), peer, request.getPubKeyRing(), request.getOfferId(), request.getUid(), false, "SignOfferRequest does not match the maker or offer");
             return;
         }

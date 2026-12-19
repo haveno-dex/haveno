@@ -111,6 +111,7 @@ import monero.daemon.model.MoneroKeyImage;
 import monero.daemon.model.MoneroTx;
 import monero.wallet.MoneroWallet;
 import monero.wallet.MoneroWalletRpc;
+import monero.wallet.model.MoneroCheckTx;
 import monero.wallet.model.MoneroDestination;
 import monero.wallet.model.MoneroIncomingTransfer;
 import monero.wallet.model.MoneroMultisigSignResult;
@@ -1448,6 +1449,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
         // recover if missing wallet data
         recoverIfMissingWalletData();
+        if (!isCancel && !hasValidDepositAmounts()) throw new IllegalStateException("Invalid deposit amounts for trade " + getId());
 
         // gather info
         String sellerPayoutAddress = getSeller().getPayoutAddressString();
@@ -1656,6 +1658,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
         // recover if missing wallet data
         recoverIfMissingWalletData();
+        if (!isCancel && !hasValidDepositAmounts()) throw new IllegalStateException("Invalid deposit amounts for trade " + getId());
 
         // gather relevant info
         getWallet();
@@ -4105,6 +4108,42 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         }
     }
 
+    public void verifyDepositsBeforeRelay() {
+        synchronized (walletLock) {
+            MoneroWallet multisigWallet = getWallet();
+            verifyDepositReceipt(multisigWallet, getSeller());
+            if (!hasBuyerAsTakerWithoutDeposit()) verifyDepositReceipt(multisigWallet, getBuyer());
+        }
+    }
+
+    private void verifyDepositReceipt(MoneroWallet multisigWallet, TradePeer trader) {
+        String hash = trader.getDepositTxHash();
+        String address = processModel.getMultisigAddress();
+        String proof = multisigWallet.getTxProof(hash, address, "");
+        MoneroCheckTx check = multisigWallet.checkTxProof(hash, address, "", proof);
+        if (!Boolean.TRUE.equals(check.isGood()) || !Boolean.TRUE.equals(check.inTxPool()) ||
+                !isValidDepositAmount(trader, check.getReceivedAmount(), trader.getDepositTxFee())) {
+            throw new IllegalArgumentException("Invalid deposit to multisig for trade " + getId() + ", txId=" + hash);
+        }
+    }
+
+    public boolean hasValidDepositAmounts() {
+        return isValidDepositAmount(getSeller()) && (hasBuyerAsTakerWithoutDeposit() || isValidDepositAmount(getBuyer()));
+    }
+
+    private boolean isValidDepositAmount(TradePeer trader) {
+        MoneroTxWallet tx = trader.getDepositTx();
+        return tx != null && isValidDepositAmount(trader, tx.getIncomingAmount(), tx.getFee());
+    }
+
+    private boolean isValidDepositAmount(TradePeer trader, BigInteger received, BigInteger fee) {
+        if (received == null || fee == null || fee.signum() <= 0) return false;
+        boolean buyer = trader == getBuyer();
+        BigInteger deposit = buyer ? getBuyerSecurityDepositBeforeMiningFee() : getSellerSecurityDepositBeforeMiningFee();
+        BigInteger expected = buyer ? deposit : deposit.add(getAmount());
+        return fee.compareTo(deposit) < 0 && XmrWalletService.equalsWithinFractionError(received, expected.subtract(fee));
+    }
+
     private void setDepositTxs(List<MoneroTxWallet> txs, boolean poolChecked) {
 
         // get deposit txs
@@ -4141,6 +4180,12 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
             // check for deposit txs confirmed
             if (makerDepositTx.isConfirmed() && (hasBuyerAsTakerWithoutDeposit() || takerDepositTx.isConfirmed())) {
+
+                // keep tracking confirmations so the traders can dispute or cancel
+                if (!hasValidDepositAmounts()) {
+                    String warning = "Invalid deposit amounts for trade " + getShortId() + ". Do not send payment or release funds. Contact the arbitrator.";
+                    if (!hasErrorMessage() || !getErrorMessage().contains(warning)) prependErrorMessage(warning);
+                }
                 setStateDepositsConfirmed();
             }
 

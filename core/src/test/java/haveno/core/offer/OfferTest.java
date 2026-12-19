@@ -155,7 +155,7 @@ public class OfferTest {
     @Test
     public void availabilityRecoversWalletBeforeStartingPeerTimeout() {
         AvailabilityFixture fixture = new AvailabilityFixture();
-        when(fixture.wallet.getOrCreateAddressEntry("offer", XmrAddressEntry.Context.TRADE_PAYOUT))
+        when(fixture.wallet.getOrCreateAddressEntry(fixture.offerId, XmrAddressEntry.Context.TRADE_PAYOUT))
                 .thenThrow(new IllegalStateException("Connection refused"))
                 .thenThrow(new WalletUnavailableException("Main wallet is not available"))
                 .thenReturn(fixture.address);
@@ -163,7 +163,7 @@ public class OfferTest {
             fixture.protocol.sendOfferAvailabilityRequest();
 
             assertEquals("payout-address", fixture.model.getTradeRequest().getPayoutAddress());
-            verify(fixture.wallet, times(3)).getOrCreateAddressEntry("offer", XmrAddressEntry.Context.TRADE_PAYOUT);
+            verify(fixture.wallet, times(3)).getOrCreateAddressEntry(fixture.offerId, XmrAddressEntry.Context.TRADE_PAYOUT);
             verifyNoMoreInteractions(fixture.wallet);
             ArgumentCaptor<SendDirectMessageListener> sent = ArgumentCaptor.forClass(SendDirectMessageListener.class);
             verify(fixture.p2p).sendEncryptedDirectMessage(any(), any(), any(OfferAvailabilityRequest.class), sent.capture());
@@ -186,7 +186,7 @@ public class OfferTest {
             AvailabilityFixture fixture = new AvailabilityFixture();
             CountDownLatch entered = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
-            when(fixture.wallet.getOrCreateAddressEntry("offer", XmrAddressEntry.Context.TRADE_PAYOUT)).thenAnswer(invocation -> {
+            when(fixture.wallet.getOrCreateAddressEntry(fixture.offerId, XmrAddressEntry.Context.TRADE_PAYOUT)).thenAnswer(invocation -> {
                 entered.countDown();
                 assertTrue(release.await(10, TimeUnit.SECONDS));
                 return fixture.address;
@@ -216,12 +216,12 @@ public class OfferTest {
     @Test
     public void availabilityReportsPermanentWalletErrorWithoutRetrying() {
         AvailabilityFixture fixture = new AvailabilityFixture();
-        when(fixture.wallet.getOrCreateAddressEntry("offer", XmrAddressEntry.Context.TRADE_PAYOUT))
+        when(fixture.wallet.getOrCreateAddressEntry(fixture.offerId, XmrAddressEntry.Context.TRADE_PAYOUT))
                 .thenThrow(new IllegalArgumentException("Invalid address entry"));
         try (MockedStatic<UserThread> ignored = fixture.mockTimers()) {
             fixture.protocol.sendOfferAvailabilityRequest();
             fixture.timeouts.get(210L).run();
-            verify(fixture.wallet).getOrCreateAddressEntry("offer", XmrAddressEntry.Context.TRADE_PAYOUT);
+            verify(fixture.wallet).getOrCreateAddressEntry(fixture.offerId, XmrAddressEntry.Context.TRADE_PAYOUT);
             verify(fixture.failure).handleErrorMessage("Invalid address entry");
             verifyNoMoreInteractions(fixture.failure);
             verify(fixture.p2p, never()).sendEncryptedDirectMessage(any(), any(), any(), any());
@@ -242,7 +242,7 @@ public class OfferTest {
     public void availabilityQueuesResponsesAndIgnoresThemAfterCancellation() {
         for (boolean cancel : new boolean[]{false, true}) {
             AvailabilityFixture fixture = new AvailabilityFixture();
-            when(fixture.wallet.getOrCreateAddressEntry("offer", XmrAddressEntry.Context.TRADE_PAYOUT)).thenReturn(fixture.address);
+            when(fixture.wallet.getOrCreateAddressEntry(fixture.offerId, XmrAddressEntry.Context.TRADE_PAYOUT)).thenReturn(fixture.address);
             try (MockedStatic<UserThread> userThread = fixture.mockTimers()) {
                 fixture.protocol.sendOfferAvailabilityRequest();
                 Runnable peerTimeout = fixture.timeouts.get(90L);
@@ -251,7 +251,7 @@ public class OfferTest {
                 ArgumentCaptor<Runnable> dispatch = ArgumentCaptor.forClass(Runnable.class);
                 userThread.when(() -> UserThread.execute(dispatch.capture())).thenAnswer(invocation -> null);
                 DecryptedMessageWithPubKey decrypted = new DecryptedMessageWithPubKey(
-                        new OfferAvailabilityResponse("offer", AvailabilityResult.AVAILABLE, new byte[]{1}), fixture.maker.getSignaturePubKey());
+                        new OfferAvailabilityResponse(fixture.offerId, AvailabilityResult.AVAILABLE, new byte[]{1}), fixture.maker.getSignaturePubKey());
 
                 listener.getValue().onDirectMessage(decrypted, new NodeAddress("maker:9999"));
                 assertNull(fixture.model.getMessage());
@@ -272,7 +272,7 @@ public class OfferTest {
     @Test
     public void availabilityReportsWalletErrorWithoutMessage() {
         AvailabilityFixture fixture = new AvailabilityFixture();
-        when(fixture.wallet.getOrCreateAddressEntry("offer", XmrAddressEntry.Context.TRADE_PAYOUT))
+        when(fixture.wallet.getOrCreateAddressEntry(fixture.offerId, XmrAddressEntry.Context.TRADE_PAYOUT))
                 .thenThrow(new NullPointerException());
         try (MockedStatic<UserThread> ignored = fixture.mockTimers()) {
             fixture.protocol.sendOfferAvailabilityRequest();
@@ -328,12 +328,13 @@ public class OfferTest {
     }
 
     private static class AvailabilityFixture {
+        final String offerId = OfferUtil.getRandomOfferId();
         final XmrWalletService wallet = mock(XmrWalletService.class);
         final P2PService p2p = mock(P2PService.class);
         final ResultHandler success = mock(ResultHandler.class);
         final ErrorMessageHandler failure = mock(ErrorMessageHandler.class);
         final Map<Long, Runnable> timeouts = new ConcurrentHashMap<>();
-        final XmrAddressEntry address = new XmrAddressEntry(1, "payout-address", XmrAddressEntry.Context.TRADE_PAYOUT, "offer", null);
+        final XmrAddressEntry address = new XmrAddressEntry(1, "payout-address", XmrAddressEntry.Context.TRADE_PAYOUT, offerId, null);
         final PubKeyRing maker = mock(PubKeyRing.class);
         final Offer offer;
         final OfferAvailabilityModel model;
@@ -343,7 +344,7 @@ public class OfferTest {
             Res.setBaseCurrencyCode("XMR");
             Res.setBaseCurrencyName("Monero");
             OfferPayload payload = mock(OfferPayload.class);
-            when(payload.getId()).thenReturn("offer");
+            when(payload.getId()).thenReturn(offerId);
             when(payload.getBaseCurrencyCode()).thenReturn("XMR");
             when(payload.getCounterCurrencyCode()).thenReturn("BTC");
             when(payload.getPrice()).thenReturn(100_000_000L);

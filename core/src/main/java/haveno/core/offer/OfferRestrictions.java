@@ -32,14 +32,21 @@ import java.math.BigInteger;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 public class OfferRestrictions {
+    private static final Pattern OFFER_ID = Pattern.compile("[a-zA-Z0-9]{5,8}-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}-[0-9]{1,10}");
+
     // The date when traders who have not upgraded to a Tor v3 Node Address cannot take offers and their offers become
     // invisible.
     private static final Date REQUIRE_TOR_NODE_ADDRESS_V3_DATE = Utilities.getUTCDate(2021, GregorianCalendar.AUGUST, 15);
 
     public static boolean requiresNodeAddressUpdate() {
         return new Date().after(REQUIRE_TOR_NODE_ADDRESS_V3_DATE) && Config.baseCurrencyNetwork().isMainnet();
+    }
+
+    public static boolean isValidOfferId(String id) {
+        return id != null && OFFER_ID.matcher(id).matches();
     }
 
     public static boolean isValidMarketPriceMargin(OfferDirection direction, double margin) {

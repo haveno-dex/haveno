@@ -36,6 +36,7 @@ import haveno.core.api.XmrConnectionService;
 import haveno.core.app.HavenoSetup;
 import haveno.core.locale.CurrencyUtil;
 import haveno.core.offer.OfferPayload;
+import haveno.core.offer.OfferRestrictions;
 import haveno.core.offer.OpenOfferManager;
 import haveno.core.payment.payload.MoneyBeamAccountPayload;
 import haveno.core.payment.payload.PaymentAccountPayload;
@@ -439,6 +440,12 @@ public class HavenoUtils {
 
         // hash the result
         return Base64.encode(Hash.getSha256Hash(String.join(" ", prefixes).getBytes()));
+    }
+
+    // the taker signs the offer id as a nonce, so it must never be a serialized trade message
+    public static byte[] signOfferId(KeyRing keyRing, String offerId) {
+        if (!OfferRestrictions.isValidOfferId(offerId)) throw new IllegalArgumentException("Invalid offer id");
+        return sign(keyRing, offerId);
     }
 
     public static byte[] sign(KeyRing keyRing, String message) {
