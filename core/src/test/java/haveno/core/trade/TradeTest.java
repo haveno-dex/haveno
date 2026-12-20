@@ -332,7 +332,7 @@ public class TradeTest {
     }
 
     @Test
-    public void testOnlyBuyerSignsUnsignedPayoutWithoutArbitratorAuthorization() throws Exception {
+    public void testOnlyBuyerSignsUnsignedPayoutWithoutPaymentSentMessage() throws Exception {
         Trade trade = mock(Trade.class, RETURNS_DEEP_STUBS);
         PaymentReceivedMessage message = mock(PaymentReceivedMessage.class);
         when(message.getUnsignedPayoutTxHex()).thenReturn("unsigned");
@@ -340,6 +340,7 @@ public class TradeTest {
         var process = ProcessPaymentReceivedMessage.class.getDeclaredMethod("processPayoutTx", PaymentReceivedMessage.class);
         process.setAccessible(true);
         when(trade.isArbitrator()).thenReturn(true);
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
         process.invoke(task, message);
         when(trade.getPayoutTxHex()).thenReturn("cached");
         process.invoke(task, message);
@@ -357,7 +358,7 @@ public class TradeTest {
     }
 
     @Test
-    public void testArbitratorRequiresSellerAuthorizationForExactPayout() throws Exception {
+    public void testSellerSignatureAuthorizesArbitratorForExactPayout() throws Exception {
         Trade seller = newTrade(true);
         var sellerKey = Sig.generateKeyPair();
         var buyerKey = Sig.generateKeyPair();
@@ -370,70 +371,72 @@ public class TradeTest {
         seller.getSelf().setUnsignedPayoutTxHex("unsigned");
         seller.getArbitrator().setNodeAddress(new NodeAddress("arbitrator:1001"));
         seller.getBuyer().setNodeAddress(new NodeAddress("buyer:1002"));
-        PaymentSentMessage sent = new PaymentSentMessage(seller.getId(), seller.getBuyer().getNodeAddress(), null, null, "sent", null, null, null, null);
-        sent.setBuyerSignature(HavenoUtils.sign(buyerKey.getPrivate(), JsonUtil.objectToJson(sent)));
+        Trade buyer = newTrade(false);
+        var buyerProvider = mock(ProcessModelServiceProvider.class, RETURNS_DEEP_STUBS);
+        when(buyerProvider.getP2PService().getAddress()).thenReturn(new NodeAddress("buyer:1002"));
+        when(buyerProvider.getP2PService().getKeyRing().getSignatureKeyPair()).thenReturn(buyerKey);
+        buyer.getProcessModel().applyTransient(buyerProvider, mock(TradeManager.class), buyer.getOffer());
+        buyer.setContractHash(seller.getContractHash());
+        buyer.getSeller().setNodeAddress(new NodeAddress("seller:1000"));
+        new BuyerSendPaymentSentMessageToSeller(null, buyer) {
+            void compose() { getMailboxMessage(buyer.getId()); }
+        }.compose();
+        PaymentSentMessage sent = buyer.getSeller().getPaymentSentMessage();
         seller.getBuyer().setPaymentSentMessage(sent);
 
         new SellerSendPaymentReceivedMessageToBuyer(null, seller) {
             void compose() { getMailboxMessage(seller.getId()); }
         }.compose();
-        assertNull(seller.getBuyer().getPaymentReceivedMessage().getArbitratorPayoutSignature());
-        var send = new SellerSendPaymentReceivedMessageToArbitrator(null, seller) {
+        new SellerSendPaymentReceivedMessageToArbitrator(null, seller) {
             void compose() { getMailboxMessage(seller.getId()); }
-        };
-        send.compose();
+        }.compose();
+        PaymentReceivedMessage buyerReceipt = seller.getBuyer().getPaymentReceivedMessage();
         var saved = (protobuf.TradePeer) seller.getArbitrator().toProtoMessage();
         PaymentReceivedMessage receipt = TradePeer.fromProto(saved, null).getPaymentReceivedMessage();
-        assertNotNull(receipt.getArbitratorPayoutSignature());
 
         Trade arbitrator = mock(ArbitratorTrade.class, RETURNS_DEEP_STUBS);
         when(arbitrator.getId()).thenReturn(receipt.getOfferId());
         when(arbitrator.isArbitrator()).thenReturn(true);
         when(arbitrator.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
+        when(arbitrator.getContractHash()).thenReturn(seller.getContractHash());
         when(arbitrator.getSeller().getPubKeyRing()).thenReturn(new PubKeyRing(sellerKey.getPublic(), encryptionKey));
         when(arbitrator.getBuyer().getPubKeyRing()).thenReturn(new PubKeyRing(buyerKey.getPublic(), encryptionKey));
         HavenoUtils.verifyPaymentReceivedMessage(arbitrator, receipt);
+        HavenoUtils.verifyPaymentReceivedMessage(arbitrator, buyerReceipt);
         ProcessPaymentReceivedMessage task = new ProcessPaymentReceivedMessage(null, arbitrator);
         var process = ProcessPaymentReceivedMessage.class.getDeclaredMethod("processPayoutTx", PaymentReceivedMessage.class);
         process.setAccessible(true);
 
+        // the signatures are valid only for the contract and the exact message
         when(arbitrator.getContractHash()).thenReturn(Hash.getSha256Hash("other contract"));
+        assertThrows(IllegalArgumentException.class, () -> HavenoUtils.verifyPaymentSentMessage(arbitrator, sent));
+        assertThrows(IllegalArgumentException.class, () -> HavenoUtils.verifyPaymentReceivedMessage(arbitrator, receipt));
         process.invoke(task, receipt);
         when(arbitrator.getContractHash()).thenReturn(seller.getContractHash());
+        var changed = saved.getPaymentReceivedMessage().toBuilder().setUnsignedPayoutTxHex("other payout").build();
+        PaymentReceivedMessage other = PaymentReceivedMessage.fromProto(changed, Version.getP2PMessageVersion());
+        assertThrows(IllegalArgumentException.class, () -> HavenoUtils.verifyPaymentReceivedMessage(arbitrator, other));
+        process.invoke(task, other);
+
+        // a signature over the message alone, as made before v1.15, is still valid but lets no arbitrator sign
+        PaymentSentMessage legacy = new PaymentSentMessage(seller.getId(), sent.getSenderNodeAddress(), null, null, "legacy", null, null, null, null);
+        legacy.setBuyerSignature(HavenoUtils.sign(buyerKey.getPrivate(), JsonUtil.objectToJson(legacy)));
+        HavenoUtils.verifyPaymentSentMessage(arbitrator, legacy);
+        other.setSellerSignature(HavenoUtils.sign(sellerKey.getPrivate(), JsonUtil.objectToJson(other)));
+        HavenoUtils.verifyPaymentReceivedMessage(arbitrator, other);
+        process.invoke(task, other);
+
+        // the arbitrator signs only without a dispute or cached payout and with the buyer's payment sent message
         when(arbitrator.getDisputeState()).thenReturn(Trade.DisputeState.DISPUTE_OPENED);
         process.invoke(task, receipt);
         when(arbitrator.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
         when(arbitrator.getPayoutTxHex()).thenReturn("cached");
         process.invoke(task, receipt);
         when(arbitrator.getPayoutTxHex()).thenReturn(null);
-
-        // a valid receipt signature alone cannot authorize a different payout
-        var changed = saved.getPaymentReceivedMessage().toBuilder().setUnsignedPayoutTxHex("other payout").clearSellerSignature().build();
-        var other = PaymentReceivedMessage.fromProto(changed, Version.getP2PMessageVersion());
-        other.setSellerSignature(HavenoUtils.sign(sellerKey.getPrivate(), JsonUtil.objectToJson(other)));
-        HavenoUtils.verifyPaymentReceivedMessage(arbitrator, other);
-        process.invoke(task, other);
-
-        var legacy = seller.getArbitrator().getPaymentReceivedMessage();
-        legacy.setArbitratorPayoutSignature(HavenoUtils.sign(buyerKey.getPrivate(), legacy.getArbitratorPayoutSignaturePayload(seller.getContractHash())));
-        process.invoke(task, legacy);
-
-        // a stored legacy receipt stays usable but does not gain authorization on resend
-        legacy.setArbitratorPayoutSignature(null);
-        send.compose();
-        assertSame(legacy, seller.getArbitrator().getPaymentReceivedMessage());
-        assertNull(legacy.getArbitratorPayoutSignature());
-        HavenoUtils.verifyPaymentReceivedMessage(arbitrator, legacy);
-        process.invoke(task, legacy);
+        process.invoke(task, buyerReceipt);
         verify(arbitrator, never()).processPayoutTx(any(), anyBoolean(), anyBoolean());
-
         process.invoke(task, receipt);
         verify(arbitrator).processPayoutTx("unsigned", true, true);
-
-        seller.getArbitrator().setPaymentReceivedMessage(null);
-        seller.setDisputeState(Trade.DisputeState.DISPUTE_REQUESTED);
-        send.compose();
-        assertNull(seller.getArbitrator().getPaymentReceivedMessage().getArbitratorPayoutSignature());
     }
 
     @Test

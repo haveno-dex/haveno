@@ -17,15 +17,12 @@
 
 package haveno.core.trade.messages;
 
-import com.google.common.primitives.Bytes;
 import com.google.protobuf.ByteString;
 import haveno.common.app.Version;
-import haveno.common.crypto.Hash;
 import haveno.common.proto.ProtoUtil;
 import haveno.common.util.JsonExclude;
 import haveno.core.account.sign.SignedWitness;
 import haveno.core.account.witness.AccountAgeWitness;
-import haveno.core.util.JsonUtil;
 import haveno.network.p2p.NodeAddress;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -33,7 +30,6 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.annotation.Nullable;
-import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -55,6 +51,7 @@ public final class PaymentReceivedMessage extends TradeMailboxMessage {
     private final SignedWitness buyerSignedWitness;
     @Nullable
     private final PaymentSentMessage paymentSentMessage;
+    @JsonExclude
     @Setter
     @Nullable
     private byte[] sellerSignature;
@@ -68,11 +65,6 @@ public final class PaymentReceivedMessage extends TradeMailboxMessage {
     @Setter
     @Nullable
     private List<SignedWitness> signerChain;
-    // Separate authorization for the arbitrator, excluded from the original receipt signature.
-    @JsonExclude
-    @Setter
-    @Nullable
-    private byte[] arbitratorPayoutSignature;
 
     public PaymentReceivedMessage(String tradeId,
                                     NodeAddress senderNodeAddress,
@@ -144,7 +136,6 @@ public final class PaymentReceivedMessage extends TradeMailboxMessage {
         Optional.ofNullable(sellerSignature).ifPresent(e -> builder.setSellerSignature(ByteString.copyFrom(e)));
         Optional.ofNullable(payoutTxId).ifPresent(builder::setPayoutTxId);
         Optional.ofNullable(signerChain).ifPresent(chain -> chain.forEach(signedWitness -> builder.addSignerChain(signedWitness.toProtoSignedWitness())));
-        Optional.ofNullable(arbitratorPayoutSignature).ifPresent(e -> builder.setArbitratorPayoutSignature(ByteString.copyFrom(e)));
         return getNetworkEnvelopeBuilder().setPaymentReceivedMessage(builder).build();
     }
 
@@ -170,16 +161,9 @@ public final class PaymentReceivedMessage extends TradeMailboxMessage {
                 proto.hasPaymentSentMessage() ? PaymentSentMessage.fromProto(proto.getPaymentSentMessage(), messageVersion) : null,
                 ProtoUtil.stringOrNullFromProto(proto.getPayoutTxId()));
         message.setSellerSignature(ProtoUtil.byteArrayOrNullFromProto(proto.getSellerSignature()));
-        message.setArbitratorPayoutSignature(ProtoUtil.byteArrayOrNullFromProto(proto.getArbitratorPayoutSignature()));
         message.setSignerChain(proto.getSignerChainList().isEmpty() ? null :
                 proto.getSignerChainList().stream().map(SignedWitness::fromProto).collect(Collectors.toList()));
         return message;
-    }
-
-    public byte[] getArbitratorPayoutSignaturePayload(byte[] contractHash) {
-        // bind the signed receipt to the contract, with a prefix impossible in a UTF-8 offer id
-        return Bytes.concat(new byte[]{(byte) 0xff}, "Haveno:ArbitratorPayout:v1".getBytes(StandardCharsets.US_ASCII),
-                contractHash, Hash.getSha256Hash(JsonUtil.objectToJson(this)));
     }
 
     @Override
