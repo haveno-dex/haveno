@@ -56,10 +56,6 @@ public class TradesServiceRequest {
         return grpcStubs.tradesService.takeOffer(request);
     }
 
-    public TradeInfo takeOffer(String offerId, String paymentAccountId) {
-        return takeOffer(offerId, "", paymentAccountId, 0 /* take full offer amount */, "");
-    }
-
     public TradeInfo takeOffer(String offerId, String offerPayloadHash, String paymentAccountId, long amount, String challenge) {
         var reply = getTakeOfferReply(offerId, offerPayloadHash, paymentAccountId, amount, challenge);
         if (reply.hasTrade())

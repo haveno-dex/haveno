@@ -163,8 +163,8 @@ public class BotClient {
                 paymentAccount.getId());
     }
 
-    public TradeInfo takeOffer(String offerId, PaymentAccount paymentAccount) {
-        return grpcClient.takeOffer(offerId, paymentAccount.getId());
+    public TradeInfo takeOffer(OfferInfo offer, PaymentAccount paymentAccount) {
+        return grpcClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), paymentAccount.getId(), 0 /* take full offer amount */, "");
     }
 
     /**

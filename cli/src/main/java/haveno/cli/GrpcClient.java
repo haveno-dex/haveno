@@ -380,10 +380,6 @@ public final class GrpcClient {
 
     // Trades
 
-    public TradeInfo takeOffer(String offerId, String paymentAccountId) {
-        return tradesServiceRequest.takeOffer(offerId, paymentAccountId);
-    }
-
     public TradeInfo takeOffer(String offerId, String offerPayloadHash, String paymentAccountId, long amount, String challenge) {
         return tradesServiceRequest.takeOffer(offerId, offerPayloadHash, paymentAccountId, amount, challenge);
     }
