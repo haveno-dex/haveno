@@ -50,6 +50,7 @@ import static org.mockito.Mockito.when;
 public class CoreTradesServiceTest {
 
     private static final String ACCOUNT_ID = "accountId";
+    private static final String OFFER_ID = "offerId";
 
     @Test
     public void testTakeOfferIsRefusedAboveTheTakersTradeLimit() {
@@ -94,6 +95,34 @@ public class CoreTradesServiceTest {
             service.takeOffer(offer, ACCOUNT_ID, xmr(1.5).longValueExact(), () -> { }, trade -> { }, errorMessageHandler);
             verify(errorMessageHandler, never()).handleErrorMessage(any());
             verify(tradeManager).onTakeOffer(eq(xmr(1.5)), any(), eq(offer), eq(ACCOUNT_ID), anyBoolean(), anyBoolean(), any(), any(), any());
+        }
+    }
+
+    @Test
+    public void testTakeOfferIsRefusedIfThePassphraseDoesNotMatchTheOffer() {
+        OfferPayload offerPayload = mock(OfferPayload.class);
+        CoreOffersService offersService = mock(CoreOffersService.class);
+        when(offersService.getOffer(OFFER_ID, "hash")).thenReturn(new Offer(offerPayload));
+        CoreTradesService tradesService = new CoreTradesService(mock(CoreContext.class), mock(CoreWalletsService.class),
+                mock(BtcWalletService.class), mock(ClosedTradableManager.class), mock(TakeOfferModel.class), mock(TradeManager.class),
+                mock(TraderChatManager.class), mock(TradeUtil.class), mock(OfferUtil.class), mock(User.class));
+        CoreApi api = new CoreApi(null, null, null, null, null, null, offersService, null, null, tradesService, null, null, null, null, null, null, null);
+
+        // each case is the passphrase of the offer, the passphrase of the take and the check which refuses the take
+        String[][] cases = {
+                { "apple banana", "apple cherry", "passphrase" },
+                { "apple banana", "", "passphrase" },
+                { "apple banana", null, "passphrase" },
+                { null, "apple banana", "passphrase" },
+                { "apple banana", "Apple Banana", "payment account" },
+                { null, "", "payment account" },
+                { null, null, "payment account" }
+        };
+        for (String[] c : cases) {
+            when(offerPayload.getChallengeHash()).thenReturn(HavenoUtils.getChallengeHash(c[0]));
+            ErrorMessageHandler errorMessageHandler = mock(ErrorMessageHandler.class);
+            api.takeOffer(OFFER_ID, "hash", ACCOUNT_ID, 0, c[1], trade -> { }, errorMessageHandler);
+            verify(errorMessageHandler).handleErrorMessage(contains(c[2]));
         }
     }
 
