@@ -61,6 +61,10 @@ public class TakeOfferOptionParser extends OfferIdOptionParser implements Method
         if (!options.has(paymentAccountIdOpt) || options.valueOf(paymentAccountIdOpt).isEmpty())
             throw new IllegalArgumentException("no payment account id specified");
 
+        // an amount given without a value would take the full offer
+        if (options.has(amountOpt) && options.valueOf(amountOpt).isEmpty())
+            throw new IllegalArgumentException("no amount specified");
+
         return this;
     }
 

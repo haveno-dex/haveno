@@ -282,6 +282,15 @@ public class OptionParsersTest {
         assertEquals(name + " is not a recognized option", exception.getMessage());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"--amount=", "--amount", "--amount --challenge=secret"})
+    public void testTakeOfferAmountWithoutValueShouldThrowException(String amountOpts) {
+        Throwable exception = assertThrows(RuntimeException.class, () -> new TakeOfferOptionParser(Stream.concat(
+                Stream.of(PASSWORD_OPT, "takeoffer", "--offer-id=offer", "--offer-hash=hash", "--payment-account-id=account"),
+                Stream.of(amountOpts.split(" "))).toArray(String[]::new)).parse());
+        assertEquals("no amount specified", exception.getMessage());
+    }
+
     @Test
     public void testTakeOfferHelp() {
         assertTrue(new TakeOfferOptionParser(new String[]{PASSWORD_OPT, "takeoffer", "--help"}).parse().isForHelp());
