@@ -23,10 +23,14 @@ import joptsimple.OptionSpec;
 import static haveno.cli.CurrencyFormat.toPiconeros;
 import static haveno.cli.opts.OptLabel.OPT_AMOUNT;
 import static haveno.cli.opts.OptLabel.OPT_CHALLENGE;
+import static haveno.cli.opts.OptLabel.OPT_OFFER_HASH;
 import static haveno.cli.opts.OptLabel.OPT_PAYMENT_ACCOUNT_ID;
 import static joptsimple.internal.Strings.EMPTY;
 
 public class TakeOfferOptionParser extends OfferIdOptionParser implements MethodOpts {
+
+    final OptionSpec<String> offerHashOpt = parser.accepts(OPT_OFFER_HASH, "payload hash of offer, from its listing")
+            .withRequiredArg();
 
     final OptionSpec<String> paymentAccountIdOpt = parser.accepts(OPT_PAYMENT_ACCOUNT_ID, "id of payment account used for trade")
             .withRequiredArg();
@@ -50,10 +54,18 @@ public class TakeOfferOptionParser extends OfferIdOptionParser implements Method
         if (options.has(helpOpt))
             return this;
 
+        // an edit keeps the offer id, so the hash names the offer as it was listed
+        if (!options.has(offerHashOpt) || options.valueOf(offerHashOpt).isEmpty())
+            throw new IllegalArgumentException("no offer hash specified");
+
         if (!options.has(paymentAccountIdOpt) || options.valueOf(paymentAccountIdOpt).isEmpty())
             throw new IllegalArgumentException("no payment account id specified");
 
         return this;
+    }
+
+    public String getOfferHash() {
+        return options.valueOf(offerHashOpt);
     }
 
     public String getPaymentAccountId() {

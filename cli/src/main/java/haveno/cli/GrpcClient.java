@@ -384,8 +384,8 @@ public final class GrpcClient {
         return tradesServiceRequest.takeOffer(offerId, paymentAccountId);
     }
 
-    public TradeInfo takeOffer(String offerId, String paymentAccountId, long amount, String challenge) {
-        return tradesServiceRequest.takeOffer(offerId, paymentAccountId, amount, challenge);
+    public TradeInfo takeOffer(String offerId, String offerPayloadHash, String paymentAccountId, long amount, String challenge) {
+        return tradesServiceRequest.takeOffer(offerId, offerPayloadHash, paymentAccountId, amount, challenge);
     }
 
     public TradeInfo getTrade(String tradeId) {

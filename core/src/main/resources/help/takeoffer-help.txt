@@ -8,6 +8,7 @@ SYNOPSIS
 --------
 takeoffer
 		--offer-id=<value>
+		--offer-hash=<value>
 		--payment-account-id=<value>
 		--amount=<value>
 		--challenge=<value>
@@ -15,11 +16,18 @@ takeoffer
 DESCRIPTION
 -----------
 Take an existing offer using a payment account with a matching payment method.
+The offer is named by its id and its Offer Hash, both from its row in the output of
+getoffers.  The hash covers the terms of the offer, which its maker can change under
+the same id, so an offer whose terms changed since it was listed is not taken.  An
+older haveno-cli, which lists no Offer Hash, takes an offer by its id alone.
 
 OPTIONS
 -------
 --offer-id
 		The id of the buy or sell offer to take.
+
+--offer-hash
+		The Offer Hash of the offer to take, as listed by getoffers.
 
 --payment-account-id
 		The id of the payment account used to send or receive funds during the trade.
@@ -35,7 +43,7 @@ OPTIONS
 EXAMPLES
 --------
 Take an offer:
-$ ./haveno-cli --password=xyz --port=9998 takeoffer --offer-id=<offer-id> --payment-account-id=<payment-account-id>
+$ ./haveno-cli --password=xyz --port=9998 takeoffer --offer-id=<offer-id> --offer-hash=<offer-hash> --payment-account-id=<payment-account-id>
 
 Take 0.25 XMR of a range offer:
-$ ./haveno-cli --password=xyz --port=9998 takeoffer --offer-id=<offer-id> --payment-account-id=<payment-account-id> --amount=0.25
+$ ./haveno-cli --password=xyz --port=9998 takeoffer --offer-id=<offer-id> --offer-hash=<offer-hash> --payment-account-id=<payment-account-id> --amount=0.25

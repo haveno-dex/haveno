@@ -724,10 +724,14 @@ public class CliMain {
                         return;
                     }
                     var offerId = opts.getOfferId();
+                    var offerHash = opts.getOfferHash();
                     var paymentAccountId = opts.getPaymentAccountId();
                     var amount = opts.getAmount();
                     var challenge = opts.getChallenge();
-                    var trade = client.takeOffer(offerId, paymentAccountId, amount, challenge);
+                    // a daemon which does not list the hash of an offer does not check it either
+                    if (!offerHash.equalsIgnoreCase(client.getOffer(offerId).getOfferPayloadHash()))
+                        throw new IllegalStateException(format("offer with id '%s' is not listed with the given hash", offerId));
+                    var trade = client.takeOffer(offerId, offerHash, paymentAccountId, amount, challenge);
                     out.printf("trade %s successfully taken%n", trade.getTradeId());
                     return;
                 }
@@ -1430,6 +1434,7 @@ public class CliMain {
             stream.format(rowFormat, "", "--currency-code=<currency-code>", "");
             stream.println();
             stream.format(rowFormat, takeoffer.name(), "--offer-id=<offer-id> \\", "Take offer with id");
+            stream.format(rowFormat, "", "--offer-hash=<offer-hash> \\", "");
             stream.format(rowFormat, "", "--payment-account-id=<payment-account-id> \\", "");
             stream.format(rowFormat, "", "[--amount=<xmr-amount>] \\", "");
             stream.format(rowFormat, "", "[--challenge=<passphrase>]", "");

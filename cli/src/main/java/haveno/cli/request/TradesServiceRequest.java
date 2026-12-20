@@ -45,9 +45,10 @@ public class TradesServiceRequest {
         this.grpcStubs = grpcStubs;
     }
 
-    public TakeOfferReply getTakeOfferReply(String offerId, String paymentAccountId, long amount, String challenge) {
+    public TakeOfferReply getTakeOfferReply(String offerId, String offerPayloadHash, String paymentAccountId, long amount, String challenge) {
         var request = TakeOfferRequest.newBuilder()
                 .setOfferId(offerId)
+                .setOfferPayloadHash(offerPayloadHash)
                 .setPaymentAccountId(paymentAccountId)
                 .setAmount(amount)
                 .setChallenge(challenge)
@@ -56,11 +57,11 @@ public class TradesServiceRequest {
     }
 
     public TradeInfo takeOffer(String offerId, String paymentAccountId) {
-        return takeOffer(offerId, paymentAccountId, 0 /* take full offer amount */, "");
+        return takeOffer(offerId, "", paymentAccountId, 0 /* take full offer amount */, "");
     }
 
-    public TradeInfo takeOffer(String offerId, String paymentAccountId, long amount, String challenge) {
-        var reply = getTakeOfferReply(offerId, paymentAccountId, amount, challenge);
+    public TradeInfo takeOffer(String offerId, String offerPayloadHash, String paymentAccountId, long amount, String challenge) {
+        var reply = getTakeOfferReply(offerId, offerPayloadHash, paymentAccountId, amount, challenge);
         if (reply.hasTrade())
             return reply.getTrade();
         else

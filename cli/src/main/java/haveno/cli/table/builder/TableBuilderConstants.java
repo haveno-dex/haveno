@@ -46,6 +46,7 @@ class TableBuilderConstants {
     static final String COL_HEADER_HEIGHT = "Height";
     static final String COL_HEADER_MARKET = "Market";
     static final String COL_HEADER_NAME = "Name";
+    static final String COL_HEADER_OFFER_HASH = "Offer Hash";
     static final String COL_HEADER_OFFER_TYPE = "Offer Type";
     static final String COL_HEADER_PAYMENT_METHOD = "Payment Method";
     static final String COL_HEADER_PRICE = "Price";

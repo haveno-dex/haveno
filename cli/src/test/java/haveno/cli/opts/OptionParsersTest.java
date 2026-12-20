@@ -253,6 +253,24 @@ public class OptionParsersTest {
 
     // takeoffer opt parser tests
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", "--offer-hash="})
+    public void testTakeOfferWithoutOfferHashShouldThrowException(String offerHashOpt) {
+        Throwable exception = assertThrows(RuntimeException.class, () -> new TakeOfferOptionParser(Stream.of(
+                PASSWORD_OPT, "takeoffer", "--offer-id=offer", offerHashOpt, "--payment-account-id=account"
+        ).filter(arg -> !arg.isEmpty()).toArray(String[]::new)).parse());
+        assertEquals("no offer hash specified", exception.getMessage());
+    }
+
+    @Test
+    public void testTakeOfferWithOfferHash() {
+        var takeOffer = new TakeOfferOptionParser(new String[]{
+                PASSWORD_OPT, "takeoffer", "--offer-id=offer", "--offer-hash=hash", "--payment-account-id=account"
+        }).parse();
+        assertEquals("offer", takeOffer.getOfferId());
+        assertEquals("hash", takeOffer.getOfferHash());
+    }
+
     @Test
     public void testTakeOfferHelp() {
         assertTrue(new TakeOfferOptionParser(new String[]{PASSWORD_OPT, "takeoffer", "--help"}).parse().isForHelp());
@@ -264,7 +282,7 @@ public class OptionParsersTest {
     @ValueSource(strings = {"0.0000000000009", "18446744.073709551616", "9223372.036854775808", "-0.1", "1..5"})
     public void testInvalidXmrAmountsShouldThrowException(String amount) {
         var takeOffer = new TakeOfferOptionParser(new String[]{
-                PASSWORD_OPT, "takeoffer", "--offer-id=offer", "--payment-account-id=account", "--amount=" + amount
+                PASSWORD_OPT, "takeoffer", "--offer-id=offer", "--offer-hash=hash", "--payment-account-id=account", "--amount=" + amount
         }).parse();
         assertThrows(IllegalArgumentException.class, takeOffer::getAmount);
 
@@ -278,7 +296,7 @@ public class OptionParsersTest {
     @CsvSource({"0, 0", "0.000000000001, 1", "1.234567890123, 1234567890123", "9223372.036854775807, 9223372036854775807"})
     public void testExactXmrAmounts(String amount, long expected) {
         var takeOffer = new TakeOfferOptionParser(new String[]{
-                PASSWORD_OPT, "takeoffer", "--offer-id=offer", "--payment-account-id=account", "--amount=" + amount
+                PASSWORD_OPT, "takeoffer", "--offer-id=offer", "--offer-hash=hash", "--payment-account-id=account", "--amount=" + amount
         }).parse();
         assertEquals(expected, takeOffer.getAmount());
 
