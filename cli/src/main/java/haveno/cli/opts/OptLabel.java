@@ -50,6 +50,7 @@ public class OptLabel {
     public final static String OPT_MIN_AMOUNT = "min-amount";
     public final static String OPT_NEW_ACCOUNT_PASSWORD = "new-account-password";
     public final static String OPT_NEW_WALLET_PASSWORD = "new-wallet-password";
+    public final static String OPT_OFFER_HASH = "offer-hash";
     public final static String OPT_OFFER_ID = "offer-id";
     public final static String OPT_PASSWORD = "password";
     public final static String OPT_PAYMENT_ACCOUNT_ID = "payment-account-id";

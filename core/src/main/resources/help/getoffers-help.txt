@@ -13,6 +13,7 @@ getoffers
 DESCRIPTION
 -----------
 Returns available offers with the given direction and currency-code, excluding your own.
+Each row shows the Offer Hash and the id of its offer.  To take an offer, pass both to takeoffer.
 
 OPTIONS
 -------

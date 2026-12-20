@@ -37,6 +37,7 @@ import static haveno.cli.table.builder.TableBuilderConstants.COL_HEADER_DETAILED
 import static haveno.cli.table.builder.TableBuilderConstants.COL_HEADER_DETAILED_PRICE_OF_CRYPTO;
 import static haveno.cli.table.builder.TableBuilderConstants.COL_HEADER_DIRECTION;
 import static haveno.cli.table.builder.TableBuilderConstants.COL_HEADER_ENABLED;
+import static haveno.cli.table.builder.TableBuilderConstants.COL_HEADER_OFFER_HASH;
 import static haveno.cli.table.builder.TableBuilderConstants.COL_HEADER_PAYMENT_METHOD;
 import static haveno.cli.table.builder.TableBuilderConstants.COL_HEADER_TRIGGER_PRICE;
 import static haveno.cli.table.builder.TableBuilderConstants.COL_HEADER_UUID;
@@ -58,6 +59,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
 
     // Columns common to both traditional and cryptocurrency offers.
     private final Column<String> colOfferId = new StringColumn(COL_HEADER_UUID, LEFT);
+    private final Column<String> colOfferHash = new StringColumn(COL_HEADER_OFFER_HASH, LEFT);
     private final Column<String> colDirection = new StringColumn(COL_HEADER_DIRECTION, LEFT);
     private final Column<Long> colAmount = new PiconeroColumn("Temp Amount", NONE);
     private final Column<Long> colMinAmount = new PiconeroColumn("Temp Min Amount", NONE);
@@ -104,6 +106,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
 
             colPaymentMethod.addRow(toPaymentMethod.apply(o));
             colCreateDate.addRow(o.getDate());
+            colOfferHash.addRow(o.getOfferPayloadHash());
             colOfferId.addRow(o.getId());
         });
 
@@ -134,6 +137,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
                     volumeRange.asStringColumn(EXCLUDE_DUPLICATES),
                     colPaymentMethod,
                     colCreateDate.asStringColumn(),
+                    colOfferHash,
                     colOfferId);
         }
     }
@@ -166,6 +170,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
 
             colPaymentMethod.addRow(toPaymentMethod.apply(o));
             colCreateDate.addRow(o.getDate());
+            colOfferHash.addRow(o.getOfferPayloadHash());
             colOfferId.addRow(o.getId());
         });
 
@@ -196,6 +201,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
                     volumeRange.asStringColumn(EXCLUDE_DUPLICATES),
                     colPaymentMethod,
                     colCreateDate.asStringColumn(),
+                    colOfferHash,
                     colOfferId);
         }
     }
