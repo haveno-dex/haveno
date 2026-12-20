@@ -114,7 +114,7 @@ public abstract class BuyerSendPaymentSentMessage extends SendMailboxMessageTask
             // sign message
             try {
                 String messageAsJson = JsonUtil.objectToJson(message);
-                byte[] sig = HavenoUtils.sign(processModel.getP2PService().getKeyRing(), messageAsJson);
+                byte[] sig = HavenoUtils.sign(processModel.getP2PService().getKeyRing(), HavenoUtils.getPaymentSentSignaturePayload(trade, messageAsJson));
                 message.setBuyerSignature(sig);
                 getReceiver().setPaymentSentMessage(message);
                 trade.requestPersistence();

@@ -195,11 +195,9 @@ public class ProcessPaymentReceivedMessage extends TradeTask {
     }
 
     private boolean canArbitratorSignPayout(PaymentReceivedMessage message) {
-        // recheck the seller's authorization on every attempt, never substitute a cached payout
+        // the seller's signature must bind this exact payout to the contract, never substitute a cached payout
         return trade.isArbitrator() && trade.getDisputeState() == Trade.DisputeState.NO_DISPUTE &&
-                trade.getPayoutTxHex() == null && trade.getContractHash() != null &&
-                message.getUnsignedPayoutTxHex() != null && message.getPaymentSentMessage() != null &&
-                message.getArbitratorPayoutSignature() != null && HavenoUtils.isSignatureValid(trade.getSeller().getPubKeyRing(),
-                        message.getArbitratorPayoutSignaturePayload(trade.getContractHash()), message.getArbitratorPayoutSignature());
+                trade.getPayoutTxHex() == null && message.getUnsignedPayoutTxHex() != null && message.getPaymentSentMessage() != null &&
+                HavenoUtils.isPaymentReceivedMessageSignedForContract(trade, message);
     }
 }
