@@ -56,7 +56,10 @@ public class AbstractTradeTest extends AbstractOfferTest {
                                               boolean generateBtcBlock) {
         @SuppressWarnings("ConstantConditions")
         var trade = bobClient.takeOffer(offerId,
-                paymentAccountId);
+                bobClient.getOffer(offerId).getOfferPayloadHash(),
+                paymentAccountId,
+                0 /* take full offer amount */,
+                "");
         assertNotNull(trade);
         assertEquals(offerId, trade.getTradeId());
 

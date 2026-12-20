@@ -94,7 +94,7 @@ public class TakerBotProtocol extends BotProtocol {
     private final Function<OfferInfo, TradeInfo> takeOffer = (offer) -> {
         initProtocolStep.accept(TAKE_OFFER);
         checkIfShutdownCalled("Interrupted before taking offer.");
-        return botClient.takeOffer(offer.getId(), paymentAccount);
+        return botClient.takeOffer(offer, paymentAccount);
     };
 
     private void createMakeOfferScript() {
