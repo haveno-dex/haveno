@@ -1,5 +1,6 @@
 package haveno.cli.opts;
 
+import haveno.cli.CliMain;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -284,6 +285,18 @@ public class OptionParsersTest {
     @Test
     public void testTakeOfferHelp() {
         assertTrue(new TakeOfferOptionParser(new String[]{PASSWORD_OPT, "takeoffer", "--help"}).parse().isForHelp());
+    }
+
+    // positional argument tests
+
+    @ParameterizedTest
+    @ValueSource(strings = {"--amount 0.25", "amount=0.25", "-- --amount=0.25"})
+    public void testArgumentBesidesMethodNameShouldThrowException(String arguments) {
+        // a dropped amount would take the full offer
+        Throwable exception = assertThrows(RuntimeException.class, () -> CliMain.run(Stream.concat(Stream.of(
+                PASSWORD_OPT, "takeoffer", "--offer-id=offer", "--offer-hash=hash", "--payment-account-id=account"
+        ), Stream.of(arguments.split(" "))).toArray(String[]::new)));
+        assertEquals("unexpected argument, give an option value as --option=value", exception.getMessage());
     }
 
     // xmr amount opt parser tests
