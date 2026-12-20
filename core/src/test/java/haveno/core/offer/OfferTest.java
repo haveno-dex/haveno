@@ -38,6 +38,7 @@ import haveno.core.payment.payload.PaymentAccountPayload;
 import haveno.core.provider.price.MarketPrice;
 import haveno.core.provider.price.PriceFeedService;
 import haveno.core.trade.HavenoUtils;
+import haveno.core.trade.Trade;
 import haveno.core.trade.TradeManager;
 import haveno.core.user.User;
 import haveno.core.xmr.exceptions.WalletUnavailableException;
@@ -51,8 +52,12 @@ import haveno.network.p2p.SendDirectMessageListener;
 import haveno.network.p2p.DecryptedDirectMessageListener;
 import haveno.network.p2p.DecryptedMessageWithPubKey;
 import haveno.network.p2p.network.NetworkNode;
+import monero.common.TaskLooper;
+import monero.daemon.model.MoneroKeyImage;
 import monero.wallet.MoneroWallet;
+import monero.wallet.model.MoneroOutputWallet;
 import monero.wallet.model.MoneroSubaddress;
+import monero.wallet.model.MoneroTxQuery;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
@@ -60,6 +65,7 @@ import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
 import java.math.BigInteger;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -83,6 +89,7 @@ import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -319,6 +326,48 @@ public class OfferTest {
         var order = inOrder(wallet, entries);
         order.verify(wallet).save();
         order.verify(entries).addAddressEntry(entry);
+    }
+
+    @Test
+    public void thawsOnlyOutputsWhichNoOfferOrTradeReserves() throws Exception {
+        XmrWalletService service = mock(XmrWalletService.class, CALLS_REAL_METHODS);
+        MoneroWallet wallet = mock(MoneroWallet.class);
+        List<MoneroOutputWallet> outputs = List.of(
+                new MoneroOutputWallet().setKeyImage(new MoneroKeyImage("reserved")).setIsFrozen(true).setIsSpent(false),
+                new MoneroOutputWallet().setKeyImage(new MoneroKeyImage("free")).setIsFrozen(true).setIsSpent(false));
+        when(wallet.getOutputs()).thenReturn(outputs);
+        when(wallet.getBalance()).thenReturn(BigInteger.ZERO);
+        when(wallet.getUnlockedBalance()).thenReturn(BigInteger.ZERO);
+        setWalletField(XmrWalletBase.class, service, "walletLock", new Object());
+        setWalletField(XmrWalletBase.class, service, "wallet", wallet);
+        setWalletField(XmrWalletService.class, service, "pollLooper", mock(TaskLooper.class));
+        setWalletField(XmrWalletService.class, service, "cachedOutputs", outputs);
+        setWalletField(XmrWalletService.class, service, "cachedTxs", List.of());
+        setWalletField(XmrWalletService.class, service, "cachedHeight", 0L);
+        setWalletField(XmrWalletService.class, service, "cachedBalance", BigInteger.ZERO);
+        setWalletField(XmrWalletService.class, service, "cachedAvailableBalance", BigInteger.ZERO);
+        Trade trade = mock(Trade.class, RETURNS_DEEP_STUBS);
+        when(trade.getSelf().getReserveTxKeyImages()).thenReturn(List.of("reserved"));
+        TradeManager originalTradeManager = HavenoUtils.tradeManager;
+        HavenoUtils.tradeManager = mock(TradeManager.class);
+        when(HavenoUtils.tradeManager.getOpenOfferManager()).thenReturn(mock(OpenOfferManager.class));
+        when(HavenoUtils.tradeManager.getOpenTrades()).thenReturn(List.of(trade));
+        try {
+            service.thawOutputsIfUnreserved(List.of("reserved", "free"));
+            var order = inOrder(wallet);
+            order.verify(wallet).thawOutput("free");
+            order.verify(wallet).getTxs(any(MoneroTxQuery.class));
+            order.verify(wallet).getOutputs();
+            order.verify(wallet).save();
+
+            // a reserved output is not thawed, and the cache is refreshed and the wallet saved as after a thaw
+            service.thawOutputsIfUnreserved(List.of("reserved"));
+            verify(wallet, never()).thawOutput("reserved");
+            verify(wallet, times(2)).getOutputs();
+            verify(wallet, times(2)).save();
+        } finally {
+            HavenoUtils.tradeManager = originalTradeManager;
+        }
     }
 
     private static void setWalletField(Class<?> type, Object target, String name, Object value) throws Exception {
