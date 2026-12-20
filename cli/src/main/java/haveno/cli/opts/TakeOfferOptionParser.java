@@ -46,7 +46,9 @@ public class TakeOfferOptionParser extends OfferIdOptionParser implements Method
     public TakeOfferOptionParser parse() {
         super.parse();
 
-        // Super class will short-circuit parsing if help option is present.
+        // Short circuit opt validation if user just wants help.
+        if (options.has(helpOpt))
+            return this;
 
         if (!options.has(paymentAccountIdOpt) || options.valueOf(paymentAccountIdOpt).isEmpty())
             throw new IllegalArgumentException("no payment account id specified");

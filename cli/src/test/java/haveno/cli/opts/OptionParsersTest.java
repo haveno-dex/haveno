@@ -251,6 +251,13 @@ public class OptionParsersTest {
         assertEquals(address, parser.getAddress());
     }
 
+    // takeoffer opt parser tests
+
+    @Test
+    public void testTakeOfferHelp() {
+        assertTrue(new TakeOfferOptionParser(new String[]{PASSWORD_OPT, "takeoffer", "--help"}).parse().isForHelp());
+    }
+
     // xmr amount opt parser tests
 
     @ParameterizedTest
