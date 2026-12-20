@@ -1,5 +1,6 @@
 package haveno.core.support.dispute;
 
+import haveno.common.ThreadUtils;
 import haveno.common.UserThread;
 import haveno.common.app.Version;
 import haveno.common.crypto.KeyRing;
@@ -11,9 +12,14 @@ import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.offer.OfferMaker;
 import haveno.core.support.SupportType;
+import haveno.core.support.dispute.arbitration.ArbitrationDisputeListService;
+import haveno.core.support.dispute.arbitration.ArbitrationManager;
+import haveno.core.support.dispute.messages.DisputeClosedMessage;
+import haveno.core.support.dispute.messages.DisputeOpenedMessage;
 import haveno.core.support.messages.ChatMessage;
 import haveno.core.support.traderchat.TraderChatManager;
 import haveno.core.trade.Contract;
+import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.TradeManager;
 import haveno.core.xmr.wallet.XmrWalletService;
@@ -37,6 +43,7 @@ import java.io.File;
 import java.util.Date;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static com.natpryce.makeiteasy.MakeItEasy.make;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
@@ -46,7 +53,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -199,6 +209,43 @@ public class DisputeOpenedSenderValidationTest {
             manager.onSupportMessage(envelope, chat);
             assertEquals(variant == 3 ? 1 : 0, accepted.size());
             if (variant == 3) assertFalse(chat.isWasDisplayed());
+        }
+    }
+
+    @Test
+    public void traderIgnoresCounterpartysDisputeForwardedWithArbitratorSignature() throws Exception {
+        // the seller can encrypt for the buyer what the arbitrator signed for the seller
+        P2PService p2p = mock(P2PService.class);
+        when(p2p.getMailboxMessageService()).thenReturn(mock(MailboxMessageService.class));
+        TradeManager trades = mock(TradeManager.class);
+        when(trades.getTrade(TRADE_ID)).thenReturn(trade);
+        NodeAddress arbitratorAddress = new NodeAddress("arbitrator:9999");
+        TradePeer arbitrator = trade.getArbitrator();
+        arbitrator.setNodeAddress(arbitratorAddress);
+        when(trade.isArbitrator()).thenReturn(false);
+        when(trade.getVerifiedTradePeer(any())).thenReturn(arbitrator);
+        when(trade.getLock()).thenReturn(new Object());
+        when(trade.getSelf()).thenReturn(peer(buyerPubKeyRing));
+        ArbitrationManager previousManager = HavenoUtils.arbitrationManager;
+        ArbitrationManager manager = spy(new ArbitrationManager(p2p, null, null, null, null, trades, null, null, null,
+                mock(ArbitrationDisputeListService.class), null, null));
+        doNothing().when(manager).handle(any(DisputeClosedMessage.class));
+        try {
+            for (PubKeyRing trader : List.of(sellerPubKeyRing, buyerPubKeyRing)) {
+                int accepted = trader == buyerPubKeyRing ? 1 : 0;
+                DisputeOpenedMessage opened = new DisputeOpenedMessage(buildDispute(trader, trader.hashCode()), arbitratorAddress,
+                        "opened", SupportType.ARBITRATION, null, null);
+                manager.onSupportMessage(new DecryptedMessageWithPubKey(opened, arbitratorPubKeyRing.getSignaturePubKey()), opened);
+                ThreadUtils.execute(() -> {}, TRADE_ID).get(5, TimeUnit.SECONDS);
+                verify(trade, times(accepted)).getLock(); // taken only to process the dispute
+                DisputeClosedMessage ruling = new DisputeClosedMessage(new DisputeResult(TRADE_ID, trader.hashCode()), arbitratorAddress,
+                        "closed", SupportType.ARBITRATION, null, null, false);
+                manager.onSupportMessage(new DecryptedMessageWithPubKey(ruling, arbitratorPubKeyRing.getSignaturePubKey()), ruling);
+                verify(manager, times(accepted)).handle(any(DisputeClosedMessage.class));
+            }
+        } finally {
+            ThreadUtils.shutDown(TRADE_ID, 5000L);
+            HavenoUtils.arbitrationManager = previousManager;
         }
     }
 
