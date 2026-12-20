@@ -38,7 +38,8 @@ abstract class AbstractMethodOptionParser implements MethodOpts {
     // CLI and Method level arguments are derived from args by an ArgumentList(args).
     protected final String[] args;
 
-    protected final OptionParser parser = new OptionParser();
+    // only the full name of an option is accepted
+    protected final OptionParser parser = new OptionParser(false);
 
     // The help option for a specific api method, e.g., takeoffer --help.
     protected final OptionSpec<Void> helpOpt = parser.accepts(OPT_HELP, "Print method help").forHelp();

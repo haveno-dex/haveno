@@ -59,7 +59,7 @@ public class EditOfferOptionParser extends OfferIdOptionParser implements Method
             .defaultsTo(EMPTY);
 
     public EditOfferOptionParser(String[] args) {
-        super(args, true);
+        super(args);
     }
 
     public EditOfferOptionParser parse() {
