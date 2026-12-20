@@ -30,7 +30,8 @@ OPTIONS
 		The new fixed price.  Specify this or market-price-margin, not both.
 
 --market-price-margin
-		The new price margin (%).  Requires an explicit trigger-price.
+		The new price margin as a fraction: 0.015 is 1.5%.  Requires an explicit
+		trigger-price.
 
 --trigger-price
 		The price at which a market priced offer is deactivated.  Required for
@@ -54,4 +55,4 @@ Change an offer to a fixed price and retain its own terms by supplying them agai
 $ ./haveno-cli --password=xyz --port=9998 editoffer --offer-id=<offer-id> --fixed-price=150.00 --extra-info="Existing offer terms"
 
 Change an offer's market price margin, disable the trigger, and clear its own terms:
-$ ./haveno-cli --password=xyz --port=9998 editoffer --offer-id=<offer-id> --market-price-margin=1.50 --trigger-price=0 --extra-info=""
+$ ./haveno-cli --password=xyz --port=9998 editoffer --offer-id=<offer-id> --market-price-margin=0.015 --trigger-price=0 --extra-info=""

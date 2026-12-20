@@ -52,7 +52,7 @@ public class CreateOfferOptionParser extends AbstractMethodOptionParser implemen
     final OptionSpec<String> minAmountOpt = parser.accepts(OPT_MIN_AMOUNT, "minimum amount of xmr to buy or sell")
             .withOptionalArg();
 
-    final OptionSpec<String> mktPriceMarginPctOpt = parser.accepts(OPT_MKT_PRICE_MARGIN, "market price margin (%)")
+    final OptionSpec<String> mktPriceMarginPctOpt = parser.accepts(OPT_MKT_PRICE_MARGIN, "market price margin (fraction)")
             .withOptionalArg()
             .defaultsTo("0.00");
 
@@ -60,7 +60,7 @@ public class CreateOfferOptionParser extends AbstractMethodOptionParser implemen
             .withOptionalArg()
             .defaultsTo("0");
 
-    final OptionSpec<String> securityDepositPctOpt = parser.accepts(OPT_SECURITY_DEPOSIT, "maker security deposit (%)")
+    final OptionSpec<String> securityDepositPctOpt = parser.accepts(OPT_SECURITY_DEPOSIT, "maker security deposit (fraction)")
             .withRequiredArg();
 
     final OptionSpec<String> triggerPriceOpt = parser.accepts(OPT_TRIGGER_PRICE,

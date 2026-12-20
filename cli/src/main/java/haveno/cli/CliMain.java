@@ -1409,14 +1409,14 @@ public class CliMain {
             stream.format(rowFormat, "", "--currency-code=<currency-code> \\", "");
             stream.format(rowFormat, "", "--amount=<xmr-amount> \\", "");
             stream.format(rowFormat, "", "[--min-amount=<min-xmr-amount>] \\", "");
-            stream.format(rowFormat, "", "--fixed-price=<price> | --market-price-margin=<percent> \\", "");
-            stream.format(rowFormat, "", "--security-deposit=<percent> \\", "");
+            stream.format(rowFormat, "", "--fixed-price=<price> | --market-price-margin=<fraction> \\", "");
+            stream.format(rowFormat, "", "--security-deposit=<fraction> \\", "");
             stream.format(rowFormat, "", "[--trigger-price=<price>] \\", "");
             stream.format(rowFormat, "", "[--reserve-exact-amount=<true|false>] \\", "");
             stream.format(rowFormat, "", "[--extra-info=<\"extra info\">]", "");
             stream.println();
             stream.format(rowFormat, editoffer.name(), "--offer-id=<offer-id> \\", "Replace offer pricing, trigger, and own terms");
-            stream.format(rowFormat, "", "--fixed-price=<price> | --market-price-margin=<percent> \\", "");
+            stream.format(rowFormat, "", "--fixed-price=<price> | --market-price-margin=<fraction> \\", "");
             stream.format(rowFormat, "", "[--trigger-price=<price>] \\", "Required for market pricing; 0 disables");
             stream.format(rowFormat, "", "[--payment-account-id=<payment-account-id>] \\", "");
             stream.format(rowFormat, "", "--extra-info=<\"offer terms\">", "");

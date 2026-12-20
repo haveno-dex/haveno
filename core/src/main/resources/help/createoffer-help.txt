@@ -45,11 +45,12 @@ OPTIONS
 		The fixed price of the offer.  Cannot be used with market-price-margin.
 
 --market-price-margin
-		The offer price margin (%) above or below the current market price.
-		Cannot be used with fixed-price.
+		The offer price margin above or below the current market price, as a
+		fraction: 0.02 is 2%.  Cannot be used with fixed-price.
 
 --security-deposit
-		The security deposit (%) of the XMR amount both traders must deposit.
+		The security deposit both traders must deposit, as a fraction of the XMR
+		amount: 0.15 is 15%.
 
 --trigger-price
 		The optional price at which a market priced offer is automatically deactivated.
@@ -65,8 +66,8 @@ EXAMPLES
 --------
 Create a fixed priced offer to buy 0.5 XMR for EUR:
 $ ./haveno-cli --password=xyz --port=9998 createoffer --payment-account-id=<payment-account-id> --direction=buy --currency-code=eur \
-    --amount=0.5 --fixed-price=150.75 --security-deposit=15.0
+    --amount=0.5 --fixed-price=150.75 --security-deposit=0.15
 
 Create a market priced offer to sell 1.0 XMR for USD at 2% above the market price:
 $ ./haveno-cli --password=xyz --port=9998 createoffer --payment-account-id=<payment-account-id> --direction=sell --currency-code=usd \
-    --amount=1.0 --market-price-margin=2.00 --security-deposit=15.0
+    --amount=1.0 --market-price-margin=0.02 --security-deposit=0.15
