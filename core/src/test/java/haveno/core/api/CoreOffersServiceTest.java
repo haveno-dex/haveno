@@ -65,11 +65,13 @@ public class CoreOffersServiceTest {
                 mock(OpenOfferManager.class), mock(OfferUtil.class), mock(User.class), mock(PriceFeedService.class),
                 mock(CorePersistenceProtoResolver.class));
 
-        // the offer is found without a hash and with the hash of its payload
+        // the offer is found with the hash of its payload
         String payloadHash = Utilities.encodeToHex(hash);
-        assertSame(offer, service.getOffer(OFFER_ID, ""));
         assertSame(offer, service.getOffer(OFFER_ID, payloadHash));
         assertSame(offer, service.getOffer(OFFER_ID, payloadHash.toUpperCase(Locale.ROOT)));
+
+        // the offer is not found without a hash
+        assertThrows(IllegalArgumentException.class, () -> service.getOffer(OFFER_ID, ""));
 
         // the offer is not found with the hash of another payload, as after an edit
         assertThrows(IllegalStateException.class, () -> service.getOffer(OFFER_ID, Utilities.encodeToHex(new byte[32])));

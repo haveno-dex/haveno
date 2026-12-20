@@ -857,7 +857,7 @@ message TakeOfferRequest {
     string payment_account_id = 2;
     uint64 amount = 3 [jstype = JS_STRING];
     string challenge = 4;
-    string offer_payload_hash = 5; // optional, takes the offer only as listed with this hash
+    string offer_payload_hash = 5; // required, takes the offer only as listed with this hash
 }
 
 message TakeOfferReply {

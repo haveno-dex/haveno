@@ -170,8 +170,9 @@ public class CoreOffersService {
 
     // an edit keeps the id of an offer, so a payload hash names the offer as it was listed
     Offer getOffer(String id, String payloadHash) {
+        if (payloadHash.isEmpty()) throw new IllegalArgumentException("offer payload hash is required");
         Offer offer = getOffer(id);
-        if (!payloadHash.isEmpty() && !payloadHash.equalsIgnoreCase(Utilities.encodeToHex(offer.getOfferPayloadHash()))) {
+        if (!payloadHash.equalsIgnoreCase(Utilities.encodeToHex(offer.getOfferPayloadHash()))) {
             throw new IllegalStateException(format("offer with id '%s' and payload hash '%s' not found", id, payloadHash));
         }
         return offer;

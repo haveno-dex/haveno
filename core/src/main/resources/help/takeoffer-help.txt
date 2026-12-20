@@ -18,8 +18,7 @@ DESCRIPTION
 Take an existing offer using a payment account with a matching payment method.
 The offer is named by its id and its Offer Hash, both from its row in the output of
 getoffers.  The hash covers the terms of the offer, which its maker can change under
-the same id, so an offer whose terms changed since it was listed is not taken.  An
-older haveno-cli, which lists no Offer Hash, takes an offer by its id alone.
+the same id, so an offer whose terms changed since it was listed is not taken.
 
 OPTIONS
 -------
