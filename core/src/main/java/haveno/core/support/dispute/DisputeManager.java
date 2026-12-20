@@ -240,12 +240,16 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
         if (message instanceof ChatMessage) verifyChatMessageSender(decryptedMessageWithPubKey, (ChatMessage) message);
     }
 
-    // a DisputeClosedMessage is only valid from the trade's arbitrator
+    // a DisputeClosedMessage is only valid from the trade's arbitrator and for this trader's own dispute,
+    // since the counterparty can pass on its own ruling with the arbitrator's signature
     private void verifyDisputeClosedMessageSender(DecryptedMessageWithPubKey decryptedMessageWithPubKey, DisputeClosedMessage message) {
         Trade trade = tradeManager.getTrade(message.getTradeId());
         if (trade == null) throw new IllegalStateException("DisputeClosedMessage for unknown trade " + message.getTradeId() + " cannot be verified"); // fail closed
         if (trade.getVerifiedTradePeer(decryptedMessageWithPubKey) != trade.getArbitrator()) {
             throw new IllegalStateException("DisputeClosedMessage for trade " + message.getTradeId() + " was not sent by the trade's arbitrator");
+        }
+        if (message.getDisputeResult().getTraderId() != trade.getSelf().getPubKeyRing().hashCode()) {
+            throw new IllegalStateException("DisputeClosedMessage for trade " + message.getTradeId() + " is not for this trader's dispute");
         }
     }
 
@@ -670,6 +674,12 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
         // get verified sender
         TradePeer sender = trade.getVerifiedTradePeer(decryptedMessageWithPubKey);
         if (sender == null) throw new RuntimeException("DisputeOpenedMessage for trade " + trade.getId() + " is not signed by a trade participant");
+
+        // a trader takes only its own dispute, since the counterparty can pass on the one the arbitrator sent it
+        if (!trade.isArbitrator() && !trade.getSelf().getPubKeyRing().equals(msgDispute.getTraderPubKeyRing())) {
+            log.warn("Ignoring DisputeOpenedMessage for trade {} because its dispute is not this trader's", trade.getId());
+            return;
+        }
 
         // TODO: save message for reprocessing (arbitrator must remove this when processed or it'll attempt to be sent to peer)
         // sender.setDisputeOpenedMessage(message);
