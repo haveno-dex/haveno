@@ -492,7 +492,14 @@ public class CoreOffersService {
     }
 
     void deactivateOffer(String offerId, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
-        openOfferManager.deactivateOpenOffer(getMyOffer(offerId), false, resultHandler, errorMessageHandler);
+        OpenOffer openOffer = getMyOffer(offerId);
+        openOfferManager.deactivateOpenOffer(openOffer, false, () -> {
+
+            // an offer which is still pending, reserved or available was not deactivated and would be posted all the same
+            OpenOffer.State state = openOffer.getState();
+            if (state == OpenOffer.State.PENDING || state == OpenOffer.State.RESERVED || state == OpenOffer.State.AVAILABLE) errorMessageHandler.handleErrorMessage("Cannot deactivate offer " + offerId + " because it was not available");
+            else resultHandler.handleResult();
+        }, errorMessageHandler);
     }
 
     void activateOffer(String offerId, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
