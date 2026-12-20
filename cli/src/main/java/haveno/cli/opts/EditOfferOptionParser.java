@@ -35,7 +35,7 @@ public class EditOfferOptionParser extends OfferIdOptionParser implements Method
             .withOptionalArg()
             .defaultsTo(EMPTY);
 
-    final OptionSpec<String> mktPriceMarginPctOpt = parser.accepts(OPT_MKT_PRICE_MARGIN, "market price margin (%)")
+    final OptionSpec<String> mktPriceMarginPctOpt = parser.accepts(OPT_MKT_PRICE_MARGIN, "market price margin (fraction)")
             .withOptionalArg()
             .defaultsTo(EMPTY);
 
