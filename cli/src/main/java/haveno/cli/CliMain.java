@@ -243,6 +243,10 @@ public class CliMain {
             return;
         }
 
+        // an argument besides the method name is no option, such as a value detached from its option
+        if (nonOptionArgs.size() > 1)
+            throw new IllegalArgumentException("unexpected argument, give an option value as --option=value");
+
         var host = options.valueOf(hostOpt);
         var port = options.valueOf(portOpt);
         var password = options.valueOf(passwordOpt);

@@ -57,6 +57,8 @@ abstract class AbstractMethodOptionParser implements MethodOpts {
         try {
             options = parser.parse(new ArgumentList(args).getMethodArguments());
             nonOptionArguments = (List<String>) options.nonOptionArguments();
+            if (!nonOptionArguments.isEmpty())
+                throw new IllegalArgumentException("unexpected argument, give an option value as --option=value");
             return this;
         } catch (OptionException ex) {
             throw new IllegalArgumentException(cliExceptionMessageStyle.apply(ex), ex);
