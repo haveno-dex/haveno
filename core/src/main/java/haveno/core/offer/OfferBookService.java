@@ -522,6 +522,11 @@ public class OfferBookService {
             throw new IllegalArgumentException("Amounts are out of range or give no volume with offerId=" + offerPayload.getId());
         }
 
+        // validate extra info length, which the arbitrator signature does not cover
+        if (offerPayload.getExtraInfo() != null && offerPayload.getExtraInfo().length() > Restrictions.getMaxExtraInfoLength()) {
+            throw new IllegalArgumentException("Extra info is too long with offerId=" + offerPayload.getId());
+        }
+
         // validate against existing offers
         synchronized (validOffers) {
             int numOffersWithSharedKeyImages = 0;

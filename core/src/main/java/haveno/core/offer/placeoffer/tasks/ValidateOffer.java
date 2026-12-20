@@ -148,6 +148,10 @@ public class ValidateOffer extends Task<PlaceOfferModel> {
 
         validateMarketPriceMargin(offer);
 
+        // extra info is not covered by the arbitrator signature
+        checkArgument(offer.getOfferExtraInfo() == null || offer.getOfferExtraInfo().length() <= Restrictions.getMaxExtraInfoLength(),
+                "Extra info is too long. Max length is " + Restrictions.getMaxExtraInfoLength());
+
         checkArgument(offer.getDate().getTime() > 0,
                 "Date must not be 0. date=" + offer.getDate().toString());
 

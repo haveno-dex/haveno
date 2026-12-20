@@ -323,6 +323,16 @@ public class OpenOfferManagerTest {
             when(arbitrators.getVerifiedDisputeAgents()).thenReturn(Map.of(arbitrator.getNodeAddress(), arbitrator));
             listener.getValue().onAdded(List.of(arbEntry));
             assertEquals(List.of(replacement), book.getOffers().stream().map(Offer::getOfferPayload).toList());
+
+            // the arbitrator signature does not cover extra info, so the book checks its length
+            protobuf.OfferPayload.Builder signed = replacement.toProtoMessage().getOfferPayload().toBuilder();
+            OfferPayload longInfo = OfferPayload.fromProto(signed.setExtraInfo("x".repeat(Restrictions.getMaxExtraInfoLength() + 1)).build());
+            assertTrue(HavenoUtils.isArbitratorSignatureValid(longInfo, arbitrator));
+            listener.getValue().onAdded(List.of(bookEntry(longInfo)));
+            assertEquals(List.of(replacement), book.getOffers().stream().map(Offer::getOfferPayload).toList());
+            OfferPayload maxInfo = OfferPayload.fromProto(signed.setExtraInfo("x".repeat(Restrictions.getMaxExtraInfoLength())).build());
+            listener.getValue().onAdded(List.of(bookEntry(maxInfo)));
+            assertEquals(List.of(maxInfo), book.getOffers().stream().map(Offer::getOfferPayload).toList());
         }
     }
 
@@ -817,11 +827,16 @@ public class OpenOfferManagerTest {
             // the minimum payment must be at least one satoshi at the current price
             doReturn(offer.getAmount()).when(offer).getMaxTradeLimit();
             assertEquals("Failed to validate offer: Minimum payment amount must be positive at the current price", placeOfferAndGetError(manager, offer, source.getId()));
+
+            // extra info is limited, which the arbitrator signature does not cover
+            when(priceFeedService.getMarketPrice("BTC")).thenReturn(new MarketPrice("BTC", 0.00000010, System.currentTimeMillis(), true));
+            doReturn("x".repeat(Restrictions.getMaxExtraInfoLength() + 1)).when(offer).getOfferExtraInfo();
+            assertEquals("Failed to validate offer: Extra info is too long. Max length is " + Restrictions.getMaxExtraInfoLength(), placeOfferAndGetError(manager, offer, source.getId()));
             assertEquals(List.of(source), manager.getOpenOffers());
             verify(walletService, never()).cloneAddressEntries(anyString(), anyString());
 
             // valid clone is added
-            when(priceFeedService.getMarketPrice("BTC")).thenReturn(new MarketPrice("BTC", 0.00000010, System.currentTimeMillis(), true));
+            doReturn("x".repeat(Restrictions.getMaxExtraInfoLength())).when(offer).getOfferExtraInfo();
             assertNull(placeOfferAndGetError(manager, offer, source.getId()));
             assertSame(offer, manager.getOpenOffer(offer.getId()).orElseThrow().getOffer());
             verify(persistenceManager).requestPersistence();
