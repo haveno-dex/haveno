@@ -284,6 +284,14 @@ public class AccountAgeWitnessServiceTest {
         assertEquals(2, signedWitnessService.getSignedWitnessMapValues().size());
     }
 
+    // an offer's witness hash is text which its maker sets, and every listing of the offer book looks it up
+    @Test
+    public void offerWithMalformedWitnessHashHasNoWitness() {
+        Offer offer = mock(Offer.class);
+        when(offer.getAccountAgeWitnessHashAsHex()).thenReturn(Optional.of("not hex"));
+        assertEquals(Optional.empty(), service.findWitness(offer));
+    }
+
     @Disabled
     @Test
     public void testIsTradeDateAfterReleaseDate() {

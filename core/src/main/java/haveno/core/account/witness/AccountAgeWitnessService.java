@@ -352,7 +352,11 @@ public class AccountAgeWitnessService {
     }
 
     private Optional<AccountAgeWitness> getWitnessByHashAsHex(String hashAsHex) {
-        return getWitnessByHash(Utilities.decodeFromHex(hashAsHex));
+        try {
+            return getWitnessByHash(Utilities.decodeFromHex(hashAsHex));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty(); // an offer's hash which is not hex names no witness
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
