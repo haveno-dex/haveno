@@ -44,7 +44,7 @@ public class TakeOfferOptionParser extends OfferIdOptionParser implements Method
             .defaultsTo(EMPTY);
 
     public TakeOfferOptionParser(String[] args) {
-        super(args, true);
+        super(args);
     }
 
     public TakeOfferOptionParser parse() {

@@ -271,6 +271,16 @@ public class OptionParsersTest {
         assertEquals("hash", takeOffer.getOfferHash());
     }
 
+    @ParameterizedTest
+    @CsvSource({"--amout=0.25, amout", "-cmount=0.25, c"})
+    public void testTakeOfferWithUnrecognizedOptionShouldThrowException(String option, String name) {
+        // an amount which is ignored or read as a challenge would take the full offer
+        Throwable exception = assertThrows(RuntimeException.class, () -> new TakeOfferOptionParser(new String[]{
+                PASSWORD_OPT, "takeoffer", "--offer-id=offer", "--offer-hash=hash", "--payment-account-id=account", option
+        }).parse());
+        assertEquals(name + " is not a recognized option", exception.getMessage());
+    }
+
     @Test
     public void testTakeOfferHelp() {
         assertTrue(new TakeOfferOptionParser(new String[]{PASSWORD_OPT, "takeoffer", "--help"}).parse().isForHelp());
@@ -315,6 +325,7 @@ public class OptionParsersTest {
             "--market-price-margin=1 --extra-info=terms",
             "--fixed-price=150 --market-price-margin=1 --extra-info=terms --trigger-price=0",
             "--fixed-price=150 --extra-info=terms --trigger-price=100",
+            "--fixed-price=150 --extra-info=terms --curency-code=USD",
             "--market-price-margin=1 --extra-info=terms --trigger-price=",
             "--market-price-margin=1 --extra-info=terms --trigger-price=NaN",
             "--market-price-margin=1 --extra-info=terms --trigger-price=-1",
