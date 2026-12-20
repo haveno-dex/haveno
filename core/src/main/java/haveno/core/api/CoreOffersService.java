@@ -67,6 +67,7 @@ import haveno.core.trade.HavenoUtils;
 import static haveno.core.payment.PaymentAccountUtil.isPaymentAccountValidForNewOffer;
 import haveno.core.user.User;
 import haveno.core.util.PriceUtil;
+import haveno.core.xmr.wallet.Restrictions;
 import static java.lang.String.format;
 import java.math.BigDecimal;
 import java.math.BigInteger;
@@ -346,6 +347,11 @@ public class CoreOffersService {
                           ErrorMessageHandler errorMessageHandler) {
 
         try {
+
+            // check extra info length, which an edit can change without a new arbitrator signature
+            if (extraInfo.length() > Restrictions.getMaxExtraInfoLength()) {
+                throw new IllegalArgumentException("Extra info is too long. Max length is " + Restrictions.getMaxExtraInfoLength() + " but got " + extraInfo.length());
+            }
 
             // collect offer info
             final OpenOffer openOffer = getMyOffer(offerId); 
