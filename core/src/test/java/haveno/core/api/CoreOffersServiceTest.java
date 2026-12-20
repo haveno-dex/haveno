@@ -20,6 +20,7 @@ package haveno.core.api;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.handlers.ErrorMessageHandler;
+import haveno.common.handlers.ResultHandler;
 import haveno.common.util.Utilities;
 import haveno.core.monetary.Price;
 import haveno.core.offer.CreateOfferService;
@@ -51,6 +52,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -108,6 +110,45 @@ public class CoreOffersServiceTest {
         // extra info at the limit passes the check, so the edit goes on to look up the offer
         service.editOffer(OFFER_ID, "", "", true, 0, "", "", "x".repeat(Restrictions.getMaxExtraInfoLength()), offer -> { }, errorMessageHandler);
         verify(openOfferManager).getOpenOffer(OFFER_ID);
+    }
+
+    // the manager answers a deactivation of an offer which is not available as done without changing the offer
+    @Test
+    public void testDeactivationIsRefusedForAnOfferWhichStaysToBePosted() {
+        Offer offer = mock(Offer.class);
+        when(offer.isMyOffer(any())).thenReturn(true);
+        OpenOffer openOffer = mock(OpenOffer.class);
+        when(openOffer.getOffer()).thenReturn(offer);
+        OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
+        when(openOfferManager.getOpenOffer(OFFER_ID)).thenReturn(Optional.of(openOffer));
+        doAnswer(invocation -> {
+            ((ResultHandler) invocation.getArgument(2)).handleResult();
+            return null;
+        }).when(openOfferManager).deactivateOpenOffer(eq(openOffer), eq(false), any(), any());
+        CoreOffersService service = new CoreOffersService(mock(CoreContext.class), mock(KeyRing.class),
+                mock(CoreWalletsService.class), mock(CreateOfferService.class), mock(OfferBookService.class), mock(OfferFilterService.class),
+                openOfferManager, mock(OfferUtil.class), mock(User.class), mock(PriceFeedService.class),
+                mock(CorePersistenceProtoResolver.class));
+
+        // a pending offer is posted once its funds are ready, and a reserved offer if its take fails
+        for (OpenOffer.State state : new OpenOffer.State[] { OpenOffer.State.PENDING, OpenOffer.State.RESERVED, OpenOffer.State.AVAILABLE }) {
+            ResultHandler resultHandler = mock(ResultHandler.class);
+            ErrorMessageHandler errorMessageHandler = mock(ErrorMessageHandler.class);
+            when(openOffer.getState()).thenReturn(state);
+            service.deactivateOffer(OFFER_ID, resultHandler, errorMessageHandler);
+            verify(errorMessageHandler).handleErrorMessage(contains("because it was not available"));
+            verifyNoInteractions(resultHandler);
+        }
+
+        // an offer which is deactivated, closed or canceled is not posted, so it is reported as done
+        for (OpenOffer.State state : new OpenOffer.State[] { OpenOffer.State.DEACTIVATED, OpenOffer.State.CLOSED, OpenOffer.State.CANCELED }) {
+            ResultHandler resultHandler = mock(ResultHandler.class);
+            ErrorMessageHandler errorMessageHandler = mock(ErrorMessageHandler.class);
+            when(openOffer.getState()).thenReturn(state);
+            service.deactivateOffer(OFFER_ID, resultHandler, errorMessageHandler);
+            verify(resultHandler).handleResult();
+            verifyNoInteractions(errorMessageHandler);
+        }
     }
 
     // an edit of the margin alone keeps the arbitrator signature, so an edit is checked before the offer is touched
