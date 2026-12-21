@@ -1021,6 +1021,57 @@ public class TradeTest {
     }
 
     @Test
+    public void testPeerNodeAddressIsFixed() {
+        try (CancelFixture fixture = new CancelFixture()) {
+            NodeAddress peerAddress = fixture.peer.getNodeAddress();
+            NodeAddress otherAddress = new NodeAddress("other.onion", 9999);
+
+            // a direct message which arrives from another address is handled at the peer's address
+            fixture.receiveDirect(fixture.message, otherAddress);
+            verify(fixture.manager).sendAckMessage(eq(peerAddress), any(), eq(fixture.message), eq(true), any(), any());
+
+            // as is a mailbox message which names another address
+            CancelTradeMessage named = new CancelTradeMessage("trade-id", otherAddress, "uid2", false, null, "multisig");
+            fixture.receive(named);
+            verify(fixture.manager).sendAckMessage(eq(peerAddress), any(), eq(named), eq(true), any(), any());
+            assertEquals(peerAddress, fixture.peer.getNodeAddress());
+        }
+    }
+
+    @Test
+    public void testLoadedTradeHasPeerNodeAddressesOfContract() {
+        PubKeyRing pubKeyRing = new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic());
+        NodeAddress buyerAddress = new NodeAddress("buyer.onion", 9999);
+        NodeAddress arbitratorAddress = new NodeAddress("arbitrator.onion", 9999);
+        NodeAddress ownAddress = new NodeAddress("own.onion", 9999);
+        NodeAddress movedAddress = new NodeAddress("moved.onion", 9999);
+        protobuf.Contract contract = protobuf.Contract.newBuilder()
+                .setOfferPayload(protobuf.OfferPayload.newBuilder().setPubKeyRing(pubKeyRing.toProtoMessage()))
+                .setBuyerNodeAddress(buyerAddress.toProtoMessage())
+                .setSellerNodeAddress(new NodeAddress("seller.onion", 9999).toProtoMessage())
+                .setArbitratorNodeAddress(arbitratorAddress.toProtoMessage())
+                .setMakerPubKeyRing(pubKeyRing.toProtoMessage())
+                .setTakerPubKeyRing(pubKeyRing.toProtoMessage())
+                .build();
+
+        // the peers' addresses are the contract's, the node's own is kept
+        Trade trade = newTrade(true);
+        trade.getBuyer().setNodeAddress(movedAddress);
+        trade.getArbitrator().setNodeAddress(movedAddress);
+        trade.getSeller().setNodeAddress(ownAddress);
+        Trade.fromProto(trade, protobuf.Trade.newBuilder()
+                .setState(Trade.State.toProtoMessage(trade.getState()))
+                .setPayoutState(Trade.PayoutState.toProtoMessage(trade.getPayoutState()))
+                .setDisputeState(Trade.DisputeState.toProtoMessage(trade.getDisputeState()))
+                .setPeriodState(Trade.TradePeriodState.toProtoMessage(trade.getPeriodState()))
+                .setContract(contract)
+                .build(), null);
+        assertEquals(buyerAddress, trade.getBuyer().getNodeAddress());
+        assertEquals(arbitratorAddress, trade.getArbitrator().getNodeAddress());
+        assertEquals(ownAddress, trade.getSeller().getNodeAddress());
+    }
+
+    @Test
     public void testCancelRetriesAreBounded() {
         try (CancelFixture fixture = new CancelFixture()) {
             fixture.protocol.onCancelRequested(mock(ResultHandler.class), mock(ErrorMessageHandler.class));
@@ -1504,6 +1555,12 @@ public class TradeTest {
             DecryptedMessageWithPubKey decrypted = mock(DecryptedMessageWithPubKey.class);
             when(decrypted.getNetworkEnvelope()).thenReturn(received);
             protocol.onMailboxMessageAdded(decrypted, peer.getNodeAddress());
+        }
+
+        private void receiveDirect(NetworkEnvelope received, NodeAddress deliverer) {
+            DecryptedMessageWithPubKey decrypted = mock(DecryptedMessageWithPubKey.class);
+            when(decrypted.getNetworkEnvelope()).thenReturn(received);
+            protocol.onDirectMessage(decrypted, deliverer);
         }
 
         @Override

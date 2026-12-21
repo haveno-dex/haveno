@@ -214,15 +214,10 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                 return;
             }
 
-            // update verified peer node address if changed
+            // a peer's node address is fixed for the trade, so its message is handled at that address wherever it arrived from
             if (sender != null && !sender.equals(verifiedPeer.getNodeAddress())) {
-                log.info("Updating verified peer node address from {} to {} based on direct message of type {}", verifiedPeer.getNodeAddress(), sender, networkEnvelope.getClass().getSimpleName());
-                try {
-                    trade.updateNodeAddress(verifiedPeer, sender);
-                } catch (Throwable t) {
-                    log.warn("Failed to update verified peer node address for {} {} with sender {} based on direct message of type {}. Error: {}", trade.getClass().getSimpleName(), trade.getId(), sender, networkEnvelope.getClass().getSimpleName(), t.getMessage(), t);
-                    return;
-                }
+                log.info("Handling {} for {} {} at verified peer node address {}, received from {}", networkEnvelope.getClass().getSimpleName(), trade.getClass().getSimpleName(), trade.getId(), verifiedPeer.getNodeAddress(), sender);
+                sender = verifiedPeer.getNodeAddress();
             }
 
             onTradeMessage((TradeMessage) networkEnvelope, sender);
@@ -265,15 +260,11 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                 return;
             }
 
-            // update verified peer node address if changed
-            if (mailboxMessage.getSenderNodeAddress() != null && !mailboxMessage.getSenderNodeAddress().equals(verifiedPeer.getNodeAddress())) {
-                log.info("Updating verified peer node address from {} to {} based on mailbox message of type {}", verifiedPeer.getNodeAddress(), mailboxMessage.getSenderNodeAddress(), mailboxMessage.getClass().getSimpleName());
-                try {
-                    trade.updateNodeAddress(verifiedPeer, mailboxMessage.getSenderNodeAddress());
-                } catch (Throwable t) {
-                    log.warn("Failed to update verified peer node address for {} {} with sender {} based on mailbox message of type {}. Error: {}", trade.getClass().getSimpleName(), trade.getId(), mailboxMessage.getSenderNodeAddress(), mailboxMessage.getClass().getSimpleName(), t.getMessage(), t);
-                    return;
-                }
+            // a peer's node address is fixed for the trade, so its message is handled at that address whichever address it names
+            NodeAddress sender = mailboxMessage.getSenderNodeAddress();
+            if (sender != null && !sender.equals(verifiedPeer.getNodeAddress())) {
+                log.info("Handling {} for {} {} at verified peer node address {}, sent from {}", mailboxMessage.getClass().getSimpleName(), trade.getClass().getSimpleName(), trade.getId(), verifiedPeer.getNodeAddress(), sender);
+                sender = verifiedPeer.getNodeAddress();
             }
 
             TradeMessage tradeMessage = (TradeMessage) mailboxMessage;
@@ -285,7 +276,7 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                         tradeMessage.getClass().getSimpleName());
                 return;
             }
-            onMailboxMessage(tradeMessage, mailboxMessage.getSenderNodeAddress());
+            onMailboxMessage(tradeMessage, sender);
         } else if (mailboxMessage instanceof AckMessage) {
             AckMessage ackMessage = (AckMessage) mailboxMessage;
             onAckMessage(ackMessage, verifiedPeer, mailboxMessage.getSenderNodeAddress());
@@ -402,7 +393,7 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                 }
 
                 log.warn("Reprocessing PaymentSentMessage for {} {}", trade.getClass().getSimpleName(), trade.getId());
-                handle(trade.getBuyer().getPaymentSentMessage(), trade.getBuyer().getPaymentSentMessage().getSenderNodeAddress(), reprocessOnError);
+                handle(trade.getBuyer().getPaymentSentMessage(), trade.getBuyer().getNodeAddress(), reprocessOnError);
             }
         }, trade.getId());
     }
@@ -419,7 +410,7 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                 }
 
                 log.warn("Reprocessing PaymentReceivedMessage for {} {}", trade.getClass().getSimpleName(), trade.getId());
-                handle(trade.getSeller().getPaymentReceivedMessage(), trade.getSeller().getPaymentReceivedMessage().getSenderNodeAddress(), reprocessOnError);
+                handle(trade.getSeller().getPaymentReceivedMessage(), trade.getSeller().getNodeAddress(), reprocessOnError);
             }
         }, trade.getId());
     }
@@ -1269,21 +1260,10 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
             return;
         }
 
-        // update verified peer node address if changed
-        if (sender != null && !sender.equals(verifiedPeer.getNodeAddress())) {
-
-            // only allow updating node address from ACK messages after multisig created
-            if (!trade.isDepositRequested()) {
-                log.warn("Refusing to process AckMessage with updated node address from {} to {} for {} {} because deposits not requested yet, sourceMsg={}", verifiedPeer.getNodeAddress(), sender, trade.getClass().getSimpleName(), trade.getId(), ackMessage.getSourceUid());
-                return;
-            }
-            log.info("Updating verified peer node address from {} to {} using ACK message to {} for {} {}", verifiedPeer.getNodeAddress(), sender, ackMessage.getSourceMsgClassName(), trade.getClass().getSimpleName(), trade.getId());
-            try {
-                trade.updateNodeAddress(verifiedPeer, sender);
-            } catch (Throwable t) {
-                log.warn("Failed to update peer node address from {} to {} for {} {}, sourceMsg={}, error={}", verifiedPeer.getNodeAddress(), sender, trade.getClass().getSimpleName(), trade.getId(), ackMessage.getSourceUid(), t.getMessage(), t);
-                return;
-            }
+        // only process ACK messages from another address than the verified peer's after multisig created
+        if (sender != null && !sender.equals(verifiedPeer.getNodeAddress()) && !trade.isDepositRequested()) {
+            log.warn("Refusing to process AckMessage from {} for verified peer at {} for {} {} because deposits not requested yet, sourceMsg={}", sender, verifiedPeer.getNodeAddress(), trade.getClass().getSimpleName(), trade.getId(), ackMessage.getSourceUid());
+            return;
         }
 
         // handle nack of InitTradeRequest from arbitrator to maker
