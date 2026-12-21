@@ -736,11 +736,17 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                         DisputeValidation.validateDisputeData(dispute);
                         DisputeValidation.validateTradeAndDispute(dispute, trade);
                         DisputeValidation.validateSenderRole(dispute, trade, sender, reOpen);
-                        DisputeValidation.validateNodeAddresses(dispute, config, trade);
                     } catch (DisputeValidation.ValidationException e) {
                         log.error(ExceptionUtils.getStackTrace(e));
                         validationExceptions.add(e);
                         throw e;
+                    }
+
+                    // warn about a node address which is not a valid onion address without refusing the dispute
+                    try {
+                        DisputeValidation.validateNodeAddresses(dispute, config, trade);
+                    } catch (DisputeValidation.NodeAddressException e) {
+                        UserThread.execute(() -> validationExceptions.add(e));
                     }
 
                     // try to validate payment accounts
