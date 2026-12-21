@@ -520,6 +520,8 @@ configure(project(':p2p')) {
             exclude(module: 'commons-codec')
         }
         implementation libs.httpcore5
+        implementation libs.i2p
+        implementation libs.bcprov.jdk18on
         testAnnotationProcessor libs.lombok
         testCompileOnly libs.lombok
         testImplementation libs.junit.jupiter.api

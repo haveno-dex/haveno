@@ -92,6 +92,13 @@ public abstract class TorMode {
     }
 
     /**
+     * The key of the hidden service, which the Tor library writes when it first publishes the service.
+     */
+    File getHiddenServiceKeyFile() {
+        return new File(new File(torDir, HIDDEN_SERVICE_DIRECTORY), "private_key");
+    }
+
+    /**
      * Do a rolling backup of the "private_key" file.
      */
     protected void doRollingBackup() {

@@ -199,6 +199,7 @@ public class TorNetworkNodeNetlayer extends TorNetworkNode {
         checkArgument(peerNodeAddress.getHostName().endsWith(".onion"), "PeerAddress is not an onion address");
         Socks5Proxy proxy = getSocksProxy();
         if (proxy == null) throw new IOException("Tor socks proxy is not ready");
+        if (onionAuthentication == null) throw new IOException("Onion service is not ready"); // a node dials only once it can prove its address
 
         // connect with the JDK socks5 client so the socks handshake honors a timeout, as netlayer's
         // TorSocket can block indefinitely (e.g. on requests left in-flight across OS standby)
@@ -330,6 +331,7 @@ public class TorNetworkNodeNetlayer extends TorNetworkNode {
                     if (isShutDownStarted) throw new IllegalStateException("Shut down started while publishing hidden service");
                     hiddenServiceSocket = new HiddenServiceSocket(localPort, torMode.getHiddenServiceDirectory(), servicePort, tor, hiddenServiceFlagsList, hiddenServiceParamsList);
                 }
+                onionAuthentication = OnionAddressAuthentication.create(new NodeAddress(hiddenServiceSocket.getServiceName() + ":" + hiddenServiceSocket.getHiddenServicePort()), torMode.getHiddenServiceKeyFile());
                 UserThread.execute(() -> {
                     if (isShutDownStarted) return;
                     nodeAddressProperty.set(new NodeAddress(hiddenServiceSocket.getServiceName() + ":" + hiddenServiceSocket.getHiddenServicePort()));

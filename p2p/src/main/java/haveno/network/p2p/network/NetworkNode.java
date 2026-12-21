@@ -80,6 +80,9 @@ public abstract class NetworkNode implements MessageListener {
     private final NetworkProtoResolver networkProtoResolver;
     @Nullable
     private final BanFilter banFilter;
+    // Proves and verifies onion addresses, set before a Tor node connects or accepts. A localhost node has none.
+    @Nullable
+    volatile OnionAddressAuthentication onionAuthentication;
 
     private final Set<InboundConnection> inBoundConnections = Collections.newSetFromMap(new ConcurrentHashMap<InboundConnection, Boolean>());
     private final Set<MessageListener> messageListeners = Collections.newSetFromMap(new ConcurrentHashMap<MessageListener, Boolean>());
@@ -214,7 +217,8 @@ public abstract class NetworkNode implements MessageListener {
                                 connectionListener,
                                 peersNodeAddress,
                                 networkProtoResolver,
-                                banFilter);
+                                banFilter,
+                                onionAuthentication);
 
                         if (log.isDebugEnabled()) {
                             log.debug("\n\n%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\n" +
@@ -503,7 +507,8 @@ public abstract class NetworkNode implements MessageListener {
                 NetworkNode.this,
                 connectionListener,
                 networkProtoResolver,
-                banFilter);
+                banFilter,
+                onionAuthentication);
         server.start();
     }
 

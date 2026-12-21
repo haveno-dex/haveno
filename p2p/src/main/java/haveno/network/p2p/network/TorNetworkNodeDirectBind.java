@@ -14,9 +14,11 @@ import org.berndpruenster.netlayer.tor.TorCtlException;
 import java.net.Socket;
 import java.net.ServerSocket;
 
+import java.io.File;
 import java.io.IOException;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -29,6 +31,7 @@ public class TorNetworkNodeDirectBind extends TorNetworkNode {
 
     private static final int TOR_DATA_PORT = 9050;  // default SocksPort, used without a control port
     private final String serviceAddress;
+    private final File serviceKeyFile;
     private final String torHost;
     @Nullable private final RunningTor runningTor;
     private volatile Socks5Proxy socksProxy;
@@ -38,10 +41,12 @@ public class TorNetworkNodeDirectBind extends TorNetworkNode {
                                     @Nullable BanFilter banFilter,
                                     int maxConnections,
                                     String hiddenServiceAddress,
+                                    File hiddenServiceKeyFile,
                                     String torHost,
                                     @Nullable RunningTor runningTor) {
         super(servicePort, networkProtoResolver, banFilter, maxConnections);
         this.serviceAddress = hiddenServiceAddress;
+        this.serviceKeyFile = hiddenServiceKeyFile;
         this.torHost = torHost;
         this.runningTor = runningTor;
     }
@@ -102,6 +107,9 @@ public class TorNetworkNodeDirectBind extends TorNetworkNode {
     protected void createTorAndHiddenService() {
         executor.submit(() -> {
             try {
+                // the external Tor keeps the key of the onion service, so the node reads it from the given file
+                onionAuthentication = new OnionAddressAuthentication(new NodeAddress(serviceAddress + ":" + servicePort),
+                        new OnionSignature(Files.readAllBytes(serviceKeyFile.toPath()), serviceAddress));
                 socksProxy = resolveSocksProxy();
                 if (isShutDownStarted()) return null;
                 log.info("Using Tor SOCKS proxy at {}:{}", torHost, socksProxy.getPort());
@@ -120,7 +128,7 @@ public class TorNetworkNodeDirectBind extends TorNetworkNode {
                     setupListeners.forEach(SetupListener::onHiddenServicePublished);
                 }, 3);
                 return null;
-            } catch (IOException | TorCtlException e) {
+            } catch (IOException | TorCtlException | IllegalArgumentException e) {
                 if (isShutDownStarted()) return null;
                 log.error("Could not initialize external Tor", e);
                 String errorMessage = e.getMessage() != null ? e.getMessage() : "Could not initialize external Tor; see logs for details";

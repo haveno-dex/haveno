@@ -27,26 +27,40 @@ import haveno.common.proto.ProtobufferException;
 import haveno.common.proto.network.NetworkEnvelope;
 import haveno.common.proto.network.NetworkProtoResolver;
 import haveno.network.p2p.ExtendedDataSizePermission;
+import haveno.network.p2p.NodeAddress;
+import haveno.network.p2p.SendersNodeAddressMessage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.io.SequenceInputStream;
 import java.lang.reflect.Field;
 import java.net.Socket;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static haveno.network.p2p.network.OnionAddressAuthenticationTest.RECEIVER;
+import static haveno.network.p2p.network.OnionAddressAuthenticationTest.SENDER;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.withSettings;
@@ -55,11 +69,15 @@ public class ConnectionTest {
 
     private static final int TIMEOUT_MS = 10_000;
     private static final int LARGE = Connection.getPermittedMessageSize() + 1;
+    private static final int CLAIM = 7; // the nonce of the ping frames which stand for a message stating the sender's address
 
     private final MessageListener messageListener = mock(MessageListener.class);
     private final ConnectionListener connectionListener = mock(ConnectionListener.class);
     private final NetworkProtoResolver resolver = mock(NetworkProtoResolver.class);
     private final NetworkEnvelope envelope = mock(NetworkEnvelope.class, withSettings().extraInterfaces(ExtendedDataSizePermission.class));
+    private final NetworkEnvelope claim = mock(NetworkEnvelope.class, withSettings().extraInterfaces(SendersNodeAddressMessage.class));
+    private final OnionAddressAuthentication dialer = OnionAddressAuthenticationTest.dialer(Instant.now());
+    private final OnionAddressAuthentication listener = OnionAddressAuthenticationTest.listener(Instant.now());
     private final CountDownLatch endOfTest = new CountDownLatch(1);
 
     @BeforeEach
@@ -72,6 +90,10 @@ public class ConnectionTest {
         if (config.get(null) == null) config.set(null, new Config());
 
         when(resolver.fromProto(any(protobuf.NetworkEnvelope.class))).thenReturn(envelope);
+        when(resolver.fromProto(argThat((protobuf.NetworkEnvelope proto) -> proto.getPing().getNonce() == CLAIM))).thenReturn(claim);
+        when(envelope.toProtoNetworkEnvelope()).thenReturn(ping(1));
+        when(claim.toProtoNetworkEnvelope()).thenReturn(ping(CLAIM));
+        when(((SendersNodeAddressMessage) claim).getSenderNodeAddress()).thenReturn(SENDER);
     }
 
     @AfterEach
@@ -122,23 +144,105 @@ public class ConnectionTest {
         verify(messageListener, timeout(TIMEOUT_MS)).onMessage(same(envelope), same(second));
     }
 
-    // stays open after the frames until the test ends, since a closing connection can drop a delivery
+    @Test
+    public void testDialedConnectionProvesAddressWithFirstMessageStatingIt() throws Exception {
+        ByteArrayOutputStream sent = new ByteArrayOutputStream();
+        Connection dialed = connection(open(), sent, RECEIVER, dialer);
+        dialed.sendMessage(envelope);
+        dialed.sendMessage(claim);
+        dialed.sendMessage(claim);
+        InputStream frames = new ByteArrayInputStream(sent.toByteArray());
+        assertFalse(protobuf.NetworkEnvelope.parseDelimitedFrom(frames).hasOnionAddressProof());
+        protobuf.NetworkEnvelope proven = protobuf.NetworkEnvelope.parseDelimitedFrom(frames);
+        assertTrue(proven.hasOnionAddressProof());
+        assertFalse(protobuf.NetworkEnvelope.parseDelimitedFrom(frames).hasOnionAddressProof());
+
+        // the peer takes the address with the proof, and later messages which state it need none
+        Connection accepted = openConnection(listener, frame(proven), frame(ping(CLAIM)));
+        verify(messageListener, timeout(TIMEOUT_MS).times(2)).onMessage(same(claim), same(accepted));
+        assertEquals(Optional.of(SENDER), accepted.getPeersNodeAddressOptional());
+        assertNull(accepted.getRuleViolation());
+
+        // a localhost node asks for no proof
+        Connection localhost = openConnection(frame(ping(CLAIM)));
+        verify(messageListener, timeout(TIMEOUT_MS)).onMessage(same(claim), same(localhost));
+        assertEquals(Optional.of(SENDER), localhost.getPeersNodeAddressOptional());
+
+        // a node which cannot load its key does not state its address
+        ByteArrayOutputStream unsent = new ByteArrayOutputStream();
+        Connection keyless = connection(open(), unsent, RECEIVER, OnionAddressAuthentication.create(SENDER, new File("missing")));
+        assertThrows(RuntimeException.class, () -> keyless.sendMessage(claim));
+        assertEquals(0, unsent.size());
+    }
+
+    @Test
+    public void testAddressWithoutValidProofClosesConnection() throws Exception {
+        Instant skewed = Instant.now().plusMillis(OnionAddressAuthentication.TOLERANCE_MS + TimeUnit.MINUTES.toMillis(1));
+        protobuf.OnionAddressProof used = dialer.sign(RECEIVER);
+        Connection first = openConnection(listener, claim(used));
+        verify(messageListener, timeout(TIMEOUT_MS)).onMessage(same(claim), same(first));
+        byte[][][] refused = {
+                {frame(ping(CLAIM))}, // no proof
+                {claim(used)}, // used before
+                {claim(dialer.sign(SENDER))}, // made for another node
+                {claim(OnionAddressAuthenticationTest.dialer(skewed).sign(RECEIVER))}, // signed more than a day from our time
+                {frame(ping(1).toBuilder().setOnionAddressProof(dialer.sign(RECEIVER)).build())}, // on a message which states no address
+                {claim(dialer.sign(RECEIVER)), claim(dialer.sign(RECEIVER))} // after the address was proven
+        };
+        for (byte[][] frames : refused) {
+            Connection connection = openConnection(listener, frames);
+            verify(connectionListener, timeout(TIMEOUT_MS)).onDisconnect(eq(CloseConnectionReason.RULE_VIOLATION), same(connection));
+            assertEquals(RuleViolation.INVALID_ADDRESS_PROOF, connection.getRuleViolation());
+            assertEquals(frames.length > 1, connection.hasPeersNodeAddress()); // only the last case proved its address first
+        }
+        verify(messageListener, never()).onMessage(same(envelope), any(Connection.class));
+        verify(messageListener, times(2)).onMessage(same(claim), any(Connection.class));
+
+        // a connection which we dialed has the address already
+        Connection dialed = connection(new SequenceInputStream(new ByteArrayInputStream(claim(dialer.sign(RECEIVER))), open()), new ByteArrayOutputStream(), SENDER, listener);
+        verify(connectionListener, timeout(TIMEOUT_MS)).onDisconnect(eq(CloseConnectionReason.RULE_VIOLATION), same(dialed));
+        assertEquals(RuleViolation.INVALID_ADDRESS_PROOF, dialed.getRuleViolation());
+    }
+
     private Connection openConnection(byte[]... frames) throws IOException {
-        InputStream open = new InputStream() {
+        return openConnection(null, frames);
+    }
+
+    private Connection openConnection(OnionAddressAuthentication onionAuthentication, byte[]... frames) throws IOException {
+        return connection(new SequenceInputStream(new ByteArrayInputStream(concat(frames)), open()), new ByteArrayOutputStream(), null, onionAuthentication);
+    }
+
+    // stays open until the test ends, since a closing connection can drop a delivery
+    private InputStream open() {
+        return new InputStream() {
             @Override
             public int read() {
                 Uninterruptibles.awaitUninterruptibly(endOfTest);
                 return -1;
             }
         };
-        return connection(new SequenceInputStream(new ByteArrayInputStream(concat(frames)), open));
     }
 
     private Connection connection(InputStream inputStream) throws IOException {
+        return connection(inputStream, new ByteArrayOutputStream(), null, null);
+    }
+
+    private Connection connection(InputStream inputStream, OutputStream outputStream, NodeAddress peersNodeAddress, OnionAddressAuthentication onionAuthentication) throws IOException {
         Socket socket = mock(Socket.class);
         when(socket.getInputStream()).thenReturn(inputStream);
-        when(socket.getOutputStream()).thenReturn(new ByteArrayOutputStream());
-        return new Connection(socket, messageListener, connectionListener, null, resolver, null);
+        when(socket.getOutputStream()).thenReturn(outputStream);
+        return new Connection(socket, messageListener, connectionListener, peersNodeAddress, resolver, null, onionAuthentication);
+    }
+
+    // a message which states the sender's address with the given proof
+    private static byte[] claim(protobuf.OnionAddressProof proof) throws IOException {
+        return frame(ping(CLAIM).toBuilder().setOnionAddressProof(proof).build());
+    }
+
+    private static byte[] frame(protobuf.NetworkEnvelope proto) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        proto.writeDelimitedTo(out);
+        return out.toByteArray();
     }
 
     private static protobuf.NetworkEnvelope ping(int nonce) {
@@ -158,9 +262,7 @@ public class ConnectionTest {
                 .setPing(proto.getPing().toBuilder().setUnknownFields(unknownFields))
                 .setUnknownFields(unknownFields)
                 .build();
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        proto.writeDelimitedTo(out);
-        return out.toByteArray();
+        return frame(proto);
     }
 
     private static byte[] varint(int value) throws IOException {

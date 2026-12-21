@@ -116,7 +116,7 @@ For each seed node:
 > [!note]
 > Replace `<user>` above with the user that will be running the seed node (step 5 above & step 3)
 6. Disconnect and reconnect SSH session or logout and back in.
-7. Run `sudo systemctl start tor`.
+7. Run `sudo systemctl start tor`. A seed node on external tor proves its onion address with the key of its onion service: copy the key to the file which the service file gives with `--hiddenServiceKeyFile`, readable only by the user running the seed node, for example `sudo install -o <user> -m 600 /var/lib/tor/haveno_seednode/hs_ed25519_secret_key /home/<user>/haveno_seednode_key`.
 8. Run `sudo systemctl start haveno-seednode` to start the seednode and also run `sudo systemctl start haveno-seednode2` if you are the very first seed in a new network and copied haveno-seednode2.service to your systemd folder.
 9. Add the `.onion` address from step 2 to `core/src/main/resources/xmr_<network>.seednodes` along with the port specified in the haveno-seednode.service file(s) `(ex: example.onion:2002)`. Be careful to record full addresses correctly.
 10. Update all seed nodes, arbitrators, and user applications for the change to take effect.

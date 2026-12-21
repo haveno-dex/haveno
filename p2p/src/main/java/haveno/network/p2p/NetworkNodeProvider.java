@@ -49,6 +49,7 @@ public class NetworkNodeProvider implements Provider<NetworkNode> {
             @Named(Config.USE_LOCALHOST_FOR_P2P) boolean useLocalhostForP2P,
             @Named(Config.NODE_PORT) int port,
             @Named(Config.HIDDEN_SERVICE_ADDRESS) String hiddenServiceAddress,
+            @Nullable @Named(Config.HIDDEN_SERVICE_KEY_FILE) File hiddenServiceKeyFile,
             @Named(Config.TOR_DIR) File torDir,
             @Nullable @Named(Config.TORRC_FILE) File torrcFile,
             @Named(Config.TORRC_OPTIONS) String torrcOptions,
@@ -78,7 +79,7 @@ public class NetworkNodeProvider implements Provider<NetworkNode> {
                 networkNode = new TorNetworkNodeNetlayer(port, networkProtoResolver, torMode, banFilter, maxConnections, streamIsolation, hiddenServiceFlags, hiddenServiceParams, controlHost);
             } else {
                 RunningTor runningTor = controlPort == Config.UNSPECIFIED_PORT ? null : new RunningTor(torDir, controlHost, controlPort, password, cookieFile, useSafeCookieAuthentication);
-                networkNode = new TorNetworkNodeDirectBind(port, networkProtoResolver, banFilter, maxConnections, hiddenServiceAddress, controlHost, runningTor);
+                networkNode = new TorNetworkNodeDirectBind(port, networkProtoResolver, banFilter, maxConnections, hiddenServiceAddress, hiddenServiceKeyFile, controlHost, runningTor);
             }
         }
     }
