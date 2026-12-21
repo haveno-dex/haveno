@@ -164,6 +164,8 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
     private final ConnectionListener connectionListener;
     @Nullable
     private final BanFilter banFilter;
+    @Nullable
+    private final OnionAddressAuthentication onionAuthentication;
     @Getter
     private final String uid;
     private final ExecutorService executorService;
@@ -215,10 +217,12 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                ConnectionListener connectionListener,
                @Nullable NodeAddress peersNodeAddress,
                NetworkProtoResolver networkProtoResolver,
-               @Nullable BanFilter banFilter) {
+               @Nullable BanFilter banFilter,
+               @Nullable OnionAddressAuthentication onionAuthentication) {
         this.socket = socket;
         this.connectionListener = connectionListener;
         this.banFilter = banFilter;
+        this.onionAuthentication = onionAuthentication;
 
         this.uid = UUID.randomUUID().toString();
         this.executorService = SingleThreadExecutorUtils.getSingleThreadExecutor("Executor service for connection with uid " + uid);
@@ -328,7 +332,8 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
             // When you construct an ObjectInputStream, in the constructor the class attempts to read a header that
             // the associated ObjectOutputStream on the other end of the connection has written.
             // It will not return until that header has been read.
-            protoOutputStream = new ProtoOutputStream(socket.getOutputStream(), statistic);
+            protoOutputStream = new ProtoOutputStream(socket.getOutputStream(), statistic,
+                    peersNodeAddress != null && onionAuthentication != null ? () -> onionAuthentication.sign(peersNodeAddress) : null);
             protoInputStream = new EofTrackingInputStream(socket.getInputStream());
 
             // bind the dialed address before the reader starts so a sender address claimed by the peer cannot replace it
@@ -941,6 +946,18 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
         shutDown(closeConnectionReason);
     }
 
+    // A peer which dialed us proves the address it states with the first message which states it. A missing or
+    // invalid proof, or a proof on any other message, closes the connection. A localhost node asks for no proof.
+    private boolean verifyOnionAddressProof(NetworkEnvelope networkEnvelope, protobuf.NetworkEnvelope proto) {
+        if (onionAuthentication == null) return true;
+        boolean isFirstClaim = networkEnvelope instanceof SendersNodeAddressMessage && peersNodeAddressOptional.isEmpty();
+        if (!isFirstClaim && !proto.hasOnionAddressProof()) return true;
+        NodeAddress sender = isFirstClaim ? ((SendersNodeAddressMessage) networkEnvelope).getSenderNodeAddress() : null;
+        if (sender != null && proto.hasOnionAddressProof() && onionAuthentication.verify(sender, proto.getOnionAddressProof())) return true;
+        reportInvalidRequest(RuleViolation.INVALID_ADDRESS_PROOF, "Missing or invalid proof of the sender address. message=" + networkEnvelope.getClass().getSimpleName());
+        return false;
+    }
+
     private boolean processSendersNodeAddressMessage(SendersNodeAddressMessage sendersNodeAddressMessage) {
         NodeAddress senderNodeAddress = sendersNodeAddressMessage.getSenderNodeAddress();
         checkNotNull(senderNodeAddress,
@@ -1142,6 +1159,10 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                         // We don't want to get the activity ts updated by ping/pong msg
                         if (!(networkEnvelope instanceof KeepAliveMessage))
                             statistic.updateLastActivityTimestamp();
+
+                        if (!verifyOnionAddressProof(networkEnvelope, proto)) {
+                            return;
+                        }
 
                         // If SendersNodeAddressMessage we do some verifications and apply if successful,
                         // otherwise we return false.

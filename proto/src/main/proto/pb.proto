@@ -15,6 +15,7 @@ option java_multiple_files = true;
 // Those are messages sent over wire
 message NetworkEnvelope {
     string message_version = 1;
+    OnionAddressProof onion_address_proof = 64; // on the first message of a dialed connection which states the sender's address
     oneof message {
         PreliminaryGetDataRequest preliminary_get_data_request = 2;
         GetDataResponse get_data_response = 3;
@@ -69,6 +70,12 @@ message NetworkEnvelope {
 
         CancelTradeMessage cancel_trade_message = 40;
     }
+}
+
+message OnionAddressProof {
+    int64 timestamp = 1;
+    bytes nonce = 2;
+    bytes signature = 3;
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////

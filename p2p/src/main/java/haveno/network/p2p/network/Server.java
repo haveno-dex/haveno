@@ -43,6 +43,8 @@ class Server implements Runnable {
     private final ConnectionListener internalListener;
     @Nullable
     private final BanFilter banFilter;
+    @Nullable
+    private final OnionAddressAuthentication onionAuthentication;
 
     private final ServerSocket serverSocket;
     private final int localPort;
@@ -54,13 +56,15 @@ class Server implements Runnable {
             MessageListener messageListener,
             ConnectionListener connectionListener,
             NetworkProtoResolver networkProtoResolver,
-            @Nullable BanFilter banFilter) {
+            @Nullable BanFilter banFilter,
+            @Nullable OnionAddressAuthentication onionAuthentication) {
         this.networkProtoResolver = networkProtoResolver;
         this.serverSocket = serverSocket;
         this.localPort = serverSocket.getLocalPort();
         this.messageListener = messageListener;
         this.connectionListener = connectionListener;
         this.banFilter = banFilter;
+        this.onionAuthentication = onionAuthentication;
 
         // create internal listener to process connection events
         internalListener = new ConnectionListener() {
@@ -97,7 +101,8 @@ class Server implements Runnable {
                                 messageListener,
                                 internalListener,
                                 networkProtoResolver,
-                                banFilter);
+                                banFilter,
+                                onionAuthentication);
 
                         log.debug("\n\n%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\n" +
                                 "Server created new inbound connection:"

@@ -10,8 +10,9 @@ SyslogIdentifier=Haveno-Seednode
 ExecStart=/bin/sh /home/haveno/haveno/haveno-seednode --baseCurrencyNetwork=XMR_STAGENET\
   --useLocalhostForP2P=false\
   --useDevPrivilegeKeys=false\
-# Uncomment the following line to use external tor
-#  --hiddenServiceAddress=$(cat /var/lib/tor/haveno_seednode/hostname)\
+# Uncomment the following lines to use external tor
+#  --hiddenServiceAddress=example.onion\
+#  --hiddenServiceKeyFile=/home/haveno/haveno_seednode_key\
   --hiddenServiceParams="PoWDefensesEnabled=1,PoWQueueRate=50,PoWQueueBurst=250"\
   --nodePort=2002\
   --appName=haveno-XMR_STAGENET_Seed_2002\

@@ -17,6 +17,7 @@
 
 package haveno.network.p2p.network;
 
+import haveno.network.p2p.SendersNodeAddressMessage;
 import haveno.network.p2p.peers.keepalive.messages.KeepAliveMessage;
 
 import haveno.common.proto.network.NetworkEnvelope;
@@ -28,9 +29,12 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.concurrent.ThreadSafe;
 
@@ -44,10 +48,14 @@ class ProtoOutputStream {
 
     private final AtomicBoolean isConnectionActive = new AtomicBoolean(true);
     private final Lock lock = new ReentrantLock();
+    // proves our address on the first message of a dialed connection which states it, guarded by the lock
+    @Nullable
+    private Supplier<protobuf.OnionAddressProof> proofSupplier;
 
-    ProtoOutputStream(OutputStream outputStream, Statistic statistic) {
+    ProtoOutputStream(OutputStream outputStream, Statistic statistic, @Nullable Supplier<protobuf.OnionAddressProof> proofSupplier) {
         this.outputStream = outputStream;
         this.statistic = statistic;
+        this.proofSupplier = proofSupplier;
     }
 
     void writeEnvelope(NetworkEnvelope envelope, protobuf.NetworkEnvelope proto) {
@@ -96,6 +104,10 @@ class ProtoOutputStream {
     // The caller already converted the envelope for its size metrics, so we take the proto to avoid a second conversion.
     private void writeEnvelopeOrThrow(NetworkEnvelope envelope, protobuf.NetworkEnvelope proto) throws IOException {
         long ts = System.currentTimeMillis();
+        if (proofSupplier != null && envelope instanceof SendersNodeAddressMessage) {
+            proto = proto.toBuilder().setOnionAddressProof(proofSupplier.get()).build();
+            proofSupplier = null;
+        }
         proto.writeDelimitedTo(outputStream);
         outputStream.flush();
         long duration = System.currentTimeMillis() - ts;

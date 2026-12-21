@@ -82,6 +82,7 @@ public class Config {
     public static final String BAN_LIST = "banList";
     public static final String NODE_PORT = "nodePort";
     public static final String HIDDEN_SERVICE_ADDRESS = "hiddenServiceAddress";
+    public static final String HIDDEN_SERVICE_KEY_FILE = "hiddenServiceKeyFile";
     public static final String USE_LOCALHOST_FOR_P2P = "useLocalhostForP2P";
     public static final String MAX_CONNECTIONS = "maxConnections";
     public static final String ENVELOPE_LIMITS_GLOBAL_DEFAULT = "envelopeLimitsGlobalDefault";
@@ -172,6 +173,7 @@ public class Config {
     public final int walletRpcBindPort;
     public final int nodePort;
     public final String  hiddenServiceAddress;
+    public final File hiddenServiceKeyFile;
     public final int maxMemory;
     public final boolean dumpHeapOnOutOfMemoryError;
     public final String logLevel;
@@ -330,6 +332,13 @@ public class Config {
                         .withRequiredArg()
                         .ofType(String.class)
                         .defaultsTo("");
+
+        ArgumentAcceptingOptionSpec<Path> hiddenServiceKeyFileOpt =
+                parser.accepts(HIDDEN_SERVICE_KEY_FILE, "The key file of the onion service at --" + HIDDEN_SERVICE_ADDRESS +
+                        " (hs_ed25519_secret_key in its HiddenServiceDir), with which the node proves its onion address to peers")
+                        .withRequiredArg()
+                        .describedAs("File")
+                        .withValuesConvertedBy(new PathConverter(PathProperties.FILE_EXISTING, PathProperties.READABLE));
 
         ArgumentAcceptingOptionSpec<Integer> walletRpcBindPortOpt =
                 parser.accepts(WALLET_RPC_BIND_PORT, "Port to bind the wallet RPC on")
@@ -818,6 +827,8 @@ public class Config {
             this.configFile = configFile;
             this.nodePort = options.valueOf(nodePortOpt);
             this.hiddenServiceAddress = options.valueOf(hiddenServiceAddressOpt);
+            this.hiddenServiceKeyFile = options.has(hiddenServiceKeyFileOpt) ?
+                    options.valueOf(hiddenServiceKeyFileOpt).toFile() : null;
             this.walletRpcBindPort = options.valueOf(walletRpcBindPortOpt);
             this.maxMemory = options.valueOf(maxMemoryOpt);
             this.dumpHeapOnOutOfMemoryError = options.valueOf(dumpHeapOnOutOfMemoryErrorOpt);
@@ -896,6 +907,12 @@ public class Config {
                             ex.getCause().getMessage() :
                             ex.getMessage());
         }
+
+        if (hiddenServiceKeyFile != null && hiddenServiceAddress.isEmpty())
+            throw new ConfigException("The '%s' option requires '%s'", HIDDEN_SERVICE_KEY_FILE, HIDDEN_SERVICE_ADDRESS);
+
+        if (hiddenServiceKeyFile == null && !hiddenServiceAddress.isEmpty())
+            throw new ConfigException("The '%s' option requires '%s'", HIDDEN_SERVICE_ADDRESS, HIDDEN_SERVICE_KEY_FILE);
 
         if (apiHiddenServiceBeforeLogin && !apiHiddenService)
             throw new ConfigException("The '%s' option requires '%s'", API_HIDDEN_SERVICE_BEFORE_LOGIN, API_HIDDEN_SERVICE);

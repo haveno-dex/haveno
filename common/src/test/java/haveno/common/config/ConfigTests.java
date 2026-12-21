@@ -25,6 +25,8 @@ import static haveno.common.config.Config.BANNED_XMR_NODES;
 import static haveno.common.config.Config.CONFIG_FILE;
 import static haveno.common.config.Config.DEFAULT_CONFIG_FILE_NAME;
 import static haveno.common.config.Config.HELP;
+import static haveno.common.config.Config.HIDDEN_SERVICE_ADDRESS;
+import static haveno.common.config.Config.HIDDEN_SERVICE_KEY_FILE;
 import static haveno.common.config.Config.TORRC_FILE;
 import static haveno.common.config.Config.USER_DATA_DIR;
 import static haveno.common.config.Config.USE_LOCALHOST_FOR_P2P;
@@ -40,6 +42,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.emptyString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -312,6 +315,17 @@ public class ConfigTests {
         assertEquals(3201, config.apiHiddenServicePort);
         config = configWithOpts(opt(API_HIDDEN_SERVICE, true), opt(API_PASSWORD, "12345678"), opt(API_PORT, 3201), opt(API_HIDDEN_SERVICE_PORT, 2134));
         assertEquals(2134, config.apiHiddenServicePort);
+    }
+
+    @Test
+    public void whenHiddenServiceAddressIsSet_thenHiddenServiceKeyFileMustBeSet() throws IOException {
+        File keyFile = File.createTempFile("hs_ed25519_secret_key", null);
+        keyFile.deleteOnExit();
+        assertNull(configWithOpts().hiddenServiceKeyFile);
+        assertEquals(keyFile, configWithOpts(opt(HIDDEN_SERVICE_ADDRESS, "static.onion"), opt(HIDDEN_SERVICE_KEY_FILE, keyFile)).hiddenServiceKeyFile);
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(HIDDEN_SERVICE_ADDRESS, "static.onion")));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(HIDDEN_SERVICE_KEY_FILE, keyFile)));
+        assertThrows(ConfigException.class, () -> configWithOpts(opt(HIDDEN_SERVICE_ADDRESS, "static.onion"), opt(HIDDEN_SERVICE_KEY_FILE, new File(keyFile + ".missing"))));
     }
 
     @Test

@@ -44,6 +44,8 @@ import java.lang.reflect.Field;
 import java.net.BindException;
 import java.net.ServerSocket;
 import java.net.UnknownHostException;
+import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -103,7 +105,7 @@ public class TorNetworkNodeTest {
 
     private void assertDirectBindStartup(RunningTor runningTor, int expectedPort) throws Exception {
         TorNetworkNodeDirectBind node = new TorNetworkNodeDirectBind(0, TestUtils.getNetworkProtoResolver(),
-                null, 2, "static.onion", "127.0.0.2", runningTor);
+                null, 2, OnionSignatureTest.HOST, keyFile(), "127.0.0.2", runningTor);
         setField(TorNetworkNode.class, node, "executor", MoreExecutors.newDirectExecutorService());
         SetupListener listener = mock(SetupListener.class);
         doAnswer(invocation -> {
@@ -127,7 +129,7 @@ public class TorNetworkNodeTest {
             assertFalse(node.getSocksProxy().resolveAddrLocally());
             publish.getValue().run();
             verify(listener).onHiddenServicePublished();
-            assertEquals("static.onion", node.getNodeAddress().getHostName());
+            assertEquals(OnionSignatureTest.HOST, node.getNodeAddress().getHostName());
             verify(listener, never()).onSetupFailed(any(Throwable.class));
         } finally {
             node.shutDown(null);
@@ -162,9 +164,21 @@ public class TorNetworkNodeTest {
         }
     }
 
+    @Test
+    public void testDirectBindFailsWithoutTheKeyOfItsOnionService() throws Exception {
+        Throwable failure = assertDirectBindFailure(null, 0, "static.onion", keyFile()); // the key of another address
+        assertEquals("Onion service key does not match the onion address", failure.getMessage());
+        failure = assertDirectBindFailure(null, 0, OnionSignatureTest.HOST, new File(keyFile() + ".missing"));
+        assertTrue(failure.getCause() instanceof NoSuchFileException);
+    }
+
     private Throwable assertDirectBindFailure(RunningTor runningTor, int servicePort) throws Exception {
+        return assertDirectBindFailure(runningTor, servicePort, OnionSignatureTest.HOST, keyFile());
+    }
+
+    private Throwable assertDirectBindFailure(RunningTor runningTor, int servicePort, String hiddenServiceAddress, File hiddenServiceKeyFile) throws Exception {
         TorNetworkNodeDirectBind node = new TorNetworkNodeDirectBind(servicePort, TestUtils.getNetworkProtoResolver(),
-                null, 2, "static.onion", "127.0.0.1", runningTor);
+                null, 2, hiddenServiceAddress, hiddenServiceKeyFile, "127.0.0.1", runningTor);
         setField(TorNetworkNode.class, node, "executor", MoreExecutors.newDirectExecutorService());
         SetupListener listener = mock(SetupListener.class);
         try (MockedStatic<UserThread> userThread = mockStatic(UserThread.class)) {
@@ -184,6 +198,14 @@ public class TorNetworkNodeTest {
         }
     }
 
+    // the key file of the onion service at OnionSignatureTest.HOST
+    private static File keyFile() throws IOException {
+        File keyFile = File.createTempFile("hs_ed25519_secret_key", null);
+        keyFile.deleteOnExit();
+        Files.write(keyFile.toPath(), OnionSignatureTest.TOR_KEY_FILE);
+        return keyFile;
+    }
+
     @Test
     public void testDirectBindShutdownInterruptsPendingLookup() throws Throwable {
         RunningTor runningTor = mock(RunningTor.class);
@@ -201,7 +223,7 @@ public class TorNetworkNodeTest {
             return null;
         });
         TorNetworkNodeDirectBind node = new TorNetworkNodeDirectBind(0, TestUtils.getNetworkProtoResolver(),
-                null, 2, "static.onion", "127.0.0.1", runningTor);
+                null, 2, OnionSignatureTest.HOST, keyFile(), "127.0.0.1", runningTor);
         SetupListener listener = mock(SetupListener.class);
         try {
             node.start(listener);
@@ -220,6 +242,17 @@ public class TorNetworkNodeTest {
     }
 
     @Test
+    public void testNodeDialsOnlyOnceItCanProveItsAddress() throws Throwable {
+        TorNetworkNodeNetlayer node = new TorNetworkNodeNetlayer(9001, TestUtils.getNetworkProtoResolver(),
+                mock(TorMode.class), null, 2, false, null, null, "127.0.0.1");
+        Tor tor = mock(Tor.class);
+        when(tor.getProxy("127.0.0.1", null)).thenReturn(Tor.getProxy("127.0.0.1", 19050));
+        setField(TorNetworkNodeNetlayer.class, node, "tor", tor);
+        IOException failure = assertThrows(IOException.class, () -> node.createSocket(new NodeAddress(OnionSignatureTest.HOST, 9999)));
+        assertEquals("Onion service is not ready", failure.getMessage());
+    }
+
+    @Test
     public void testSocketClosePrecedesTorShutdownWithoutBlockingCaller() throws Exception {
         TorNetworkNodeNetlayer node = new TorNetworkNodeNetlayer(9001, TestUtils.getNetworkProtoResolver(),
                 mock(TorMode.class), null, 2, false, null, null, "127.0.0.1");
@@ -227,7 +260,7 @@ public class TorNetworkNodeTest {
         setField(TorNetworkNodeNetlayer.class, node, "tor", tor);
         ServerSocket socket = mock(ServerSocket.class);
         Server server = new Server(socket, mock(MessageListener.class), mock(ConnectionListener.class),
-                TestUtils.getNetworkProtoResolver(), null);
+                TestUtils.getNetworkProtoResolver(), null, null);
         setField(NetworkNode.class, node, "server", server);
         CountDownLatch closeStarted = new CountDownLatch(1);
         CountDownLatch releaseClose = new CountDownLatch(1);
@@ -275,7 +308,7 @@ public class TorNetworkNodeTest {
         setField(TorNetworkNodeNetlayer.class, node, "tor", tor);
         ServerSocket socket = mock(ServerSocket.class);
         Server server = new Server(socket, mock(MessageListener.class), mock(ConnectionListener.class),
-                TestUtils.getNetworkProtoResolver(), null);
+                TestUtils.getNetworkProtoResolver(), null, null);
         setField(NetworkNode.class, node, "server", server);
         CountDownLatch closeStarted = new CountDownLatch(1);
         CountDownLatch releaseClose = new CountDownLatch(1);
