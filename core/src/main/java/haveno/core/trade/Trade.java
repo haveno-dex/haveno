@@ -708,7 +708,7 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
 
         // set arbitrator pub key ring once known
         serviceProvider.getArbitratorManager().getDisputeAgentByNodeAddress(getArbitratorNodeAddress()).ifPresent(arbitrator -> {
-            getArbitrator().setPubKeyRing(arbitrator.getPubKeyRing());
+            if (getArbitrator().getPubKeyRing() == null) getArbitrator().setPubKeyRing(arbitrator.getPubKeyRing());
         });
 
         // handle connection changes
