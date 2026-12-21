@@ -3,13 +3,17 @@ package haveno.core.support.dispute;
 import haveno.common.ThreadUtils;
 import haveno.common.UserThread;
 import haveno.common.app.Version;
+import haveno.common.config.Config;
+import haveno.common.crypto.Hash;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.KeyStorage;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.crypto.PubKeyRingProvider;
 import haveno.common.file.FileUtil;
+import haveno.common.persistence.PersistenceManager;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
+import haveno.core.locale.Res;
 import haveno.core.offer.OfferMaker;
 import haveno.core.support.SupportType;
 import haveno.core.support.dispute.arbitration.ArbitrationDisputeListService;
@@ -22,6 +26,7 @@ import haveno.core.trade.Contract;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.TradeManager;
+import haveno.core.util.JsonUtil;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.core.trade.protocol.TradePeer;
 import haveno.network.p2p.AckMessage;
@@ -46,6 +51,7 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static com.natpryce.makeiteasy.MakeItEasy.make;
+import static com.natpryce.makeiteasy.MakeItEasy.with;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -249,6 +255,42 @@ public class DisputeOpenedSenderValidationTest {
         }
     }
 
+    @Test
+    public void traderTakesDisputeWhenAStoredNodeAddressIsNotAnOnionAddress() throws Exception {
+        Res.setBaseCurrencyCode("XMR");
+        Res.setBaseCurrencyName("Monero");
+        P2PService p2p = mock(P2PService.class);
+        when(p2p.getMailboxMessageService()).thenReturn(mock(MailboxMessageService.class));
+        TradeManager trades = mock(TradeManager.class);
+        when(trades.getTrade(TRADE_ID)).thenReturn(trade);
+        Dispute dispute = buildDispute(buyerPubKeyRing, buyerPubKeyRing.hashCode());
+        TradePeer arbitrator = trade.getArbitrator();
+        TradePeer buyer = peer(buyerPubKeyRing);
+        TradePeer seller = peer(sellerPubKeyRing);
+        for (TradePeer peer : List.of(arbitrator, buyer, seller)) peer.setNodeAddress(new NodeAddress("invalid:1"));
+        when(trade.isArbitrator()).thenReturn(false);
+        when(trade.getVerifiedTradePeer(any())).thenReturn(arbitrator);
+        when(trade.getLock()).thenReturn(new Object());
+        when(trade.getSelf()).thenReturn(buyer);
+        when(trade.getBuyer()).thenReturn(buyer);
+        when(trade.getSeller()).thenReturn(seller);
+        when(trade.getContract()).thenReturn(dispute.getContract());
+        ArbitrationDisputeListService disputes = new ArbitrationDisputeListService(mock(PersistenceManager.class));
+        ArbitrationManager previousManager = HavenoUtils.arbitrationManager;
+        ArbitrationManager manager = new ArbitrationManager(p2p, null, null, null, null, trades, null, null, null,
+                disputes, mock(Config.class), null);
+        try {
+            DisputeOpenedMessage opened = new DisputeOpenedMessage(dispute, arbitrator.getNodeAddress(), "opened", SupportType.ARBITRATION, null, null);
+            manager.onSupportMessage(new DecryptedMessageWithPubKey(opened, arbitratorPubKeyRing.getSignaturePubKey()), opened);
+            ThreadUtils.execute(() -> {}, TRADE_ID).get(5, TimeUnit.SECONDS);
+            assertEquals(List.of(dispute), disputes.getDisputeList().getList());
+            assertEquals(1, manager.getValidationExceptions().size()); // the address is still reported
+        } finally {
+            ThreadUtils.shutDown(TRADE_ID, 5000L);
+            HavenoUtils.arbitrationManager = previousManager;
+        }
+    }
+
     private AckMessage chatAck(String tradeId, ChatMessage chat, boolean success) {
         return new AckMessage(new NodeAddress("peer:9999"), AckMessageSourceType.TRADE_CHAT_MESSAGE,
                 ChatMessage.class.getSimpleName(), chat.getUid(), tradeId, success, success ? null : "rejected");
@@ -269,7 +311,7 @@ public class DisputeOpenedSenderValidationTest {
 
     // builds a dispute opened by the buyer with the given trader identity fields
     private Dispute buildDispute(PubKeyRing traderPubKeyRing, int traderId) {
-        Contract contract = new Contract(make(OfferMaker.btcUsdOffer).getOfferPayload(),
+        Contract contract = new Contract(make(OfferMaker.btcUsdOffer.but(with(OfferMaker.id, TRADE_ID))).getOfferPayload(),
                 100000L,
                 100000L,
                 new NodeAddress("127.0.0.1", 1000),
@@ -298,10 +340,10 @@ public class DisputeOpenedSenderValidationTest {
                 new Date().getTime(),
                 new Date().getTime(),
                 contract,
-                new byte[32],
+                Hash.getSha256Hash(JsonUtil.objectToJson(contract)),
                 null,
                 null,
-                "contractAsJson",
+                JsonUtil.objectToJson(contract),
                 null,
                 null,
                 null,
