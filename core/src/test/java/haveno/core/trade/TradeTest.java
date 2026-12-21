@@ -47,8 +47,11 @@ import haveno.core.support.dispute.Dispute;
 import haveno.core.support.dispute.DisputeResult;
 import haveno.core.support.dispute.DisputeResult.Winner;
 import haveno.core.trade.messages.CancelTradeMessage;
+import haveno.core.trade.messages.DepositResponse;
+import haveno.core.trade.messages.DepositsConfirmedMessage;
 import haveno.core.trade.messages.PaymentReceivedMessage;
 import haveno.core.trade.messages.PaymentSentMessage;
+import haveno.core.trade.messages.TradeMessage;
 import haveno.core.trade.protocol.ArbitratorProtocol;
 import haveno.core.trade.protocol.BuyerProtocol;
 import haveno.core.trade.protocol.ProcessModel;
@@ -106,6 +109,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -1021,6 +1025,20 @@ public class TradeTest {
     }
 
     @Test
+    public void testRejectedAckDoesNotInterruptTradeCompletion() {
+        try (CancelFixture fixture = new CancelFixture()) {
+            doThrow(new RejectedExecutionException()).when(fixture.manager).sendAckMessage(any(), any(), any(), eq(true), any(), any());
+            DepositResponse response = mock(DepositResponse.class);
+            DepositsConfirmedMessage confirmed = mock(DepositsConfirmedMessage.class);
+            fixture.protocol.complete(fixture.peer.getNodeAddress(), response);
+            fixture.protocol.complete(fixture.peer.getNodeAddress(), confirmed);
+            verify(fixture.manager).sendAckMessage(any(), any(), eq(response), eq(true), any(), any());
+            verify(fixture.manager).sendAckMessage(any(), any(), eq(confirmed), eq(true), any(), any());
+            verify(fixture.mailbox).removeMailboxMsg(confirmed);
+        }
+    }
+
+    @Test
     public void testPeerNodeAddressIsFixed() {
         try (CancelFixture fixture = new CancelFixture()) {
             NodeAddress peerAddress = fixture.peer.getNodeAddress();
@@ -1586,6 +1604,11 @@ public class TradeTest {
         @Override
         public Class<? extends TradeTask>[] getDepositsConfirmedTasks() {
             return null;
+        }
+
+        private void complete(NodeAddress sender, TradeMessage message) {
+            latchTrade();
+            handleTaskRunnerSuccess(sender, message);
         }
 
         private void onRestart() {

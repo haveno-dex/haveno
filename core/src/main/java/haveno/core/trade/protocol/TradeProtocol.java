@@ -102,6 +102,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -1504,8 +1505,12 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
             return;
         }
 
-        // send ack message
-        processModel.getTradeManager().sendAckMessage(peer, peersPubKeyRing, message, result, errorMessage, updatedMultisigHex);
+        // a rejected dial for the ack must not interrupt completion of the trade task
+        try {
+            processModel.getTradeManager().sendAckMessage(peer, peersPubKeyRing, message, result, errorMessage, updatedMultisigHex);
+        } catch (RejectedExecutionException e) {
+            log.warn("Could not schedule ACK for {} on trade {}", message.getClass().getSimpleName(), trade.getId(), e);
+        }
     }
 
 
