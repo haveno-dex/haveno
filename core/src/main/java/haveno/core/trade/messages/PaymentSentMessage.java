@@ -20,6 +20,7 @@ package haveno.core.trade.messages;
 import com.google.protobuf.ByteString;
 import haveno.common.app.Version;
 import haveno.common.proto.ProtoUtil;
+import haveno.common.util.JsonExclude;
 import haveno.core.account.witness.AccountAgeWitness;
 import haveno.network.p2p.NodeAddress;
 import lombok.EqualsAndHashCode;
@@ -43,6 +44,7 @@ public final class PaymentSentMessage extends TradeMailboxMessage {
     private final byte[] paymentAccountKey;
     @Nullable
     private AccountAgeWitness sellerAccountAgeWitness;
+    @JsonExclude
     @Setter
     @Nullable
     private byte[] buyerSignature;

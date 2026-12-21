@@ -526,20 +526,11 @@ public class HavenoUtils {
      */
     public static void verifyPaymentSentMessage(Trade trade, PaymentSentMessage message) {
 
-        // remove signature from message
-        byte[] signature = message.getBuyerSignature();
-        message.setBuyerSignature(null);
-
-        // get unsigned message as json string
-        String unsignedMessageAsJson = JsonUtil.objectToJson(message);
-
-        // replace signature
-        message.setBuyerSignature(signature);
-
         // verify signature, which before v1.15 was made over the message alone
+        String messageAsJson = JsonUtil.objectToJson(message);
         boolean isSignedForContract = trade.getContractHash() != null && isSignatureValid(trade.getBuyer().getPubKeyRing(),
-                getPaymentSentSignaturePayload(trade, unsignedMessageAsJson), signature);
-        if (!isSignedForContract && !isSignatureValid(trade.getBuyer().getPubKeyRing(), unsignedMessageAsJson, signature)) {
+                getPaymentSentSignaturePayload(trade, messageAsJson), message.getBuyerSignature());
+        if (!isSignedForContract && !isSignatureValid(trade.getBuyer().getPubKeyRing(), messageAsJson, message.getBuyerSignature())) {
             throw new IllegalArgumentException("The buyer signature is invalid for the " + message.getClass().getSimpleName() + " for " + trade.getClass().getSimpleName() + " " + trade.getId());
         }
 
@@ -576,9 +567,9 @@ public class HavenoUtils {
      */
     public static void verifyPaymentReceivedMessage(Trade trade, PaymentReceivedMessage message) {
 
-        // verify signature, which before v1.15 was made over the message alone
+        // verify signature, which before v1.15 was made over the message alone with the buyer signature it nests
         if (!isPaymentReceivedMessageSignedForContract(trade, message) &&
-                !isSignatureValid(trade.getSeller().getPubKeyRing(), JsonUtil.objectToJson(message), message.getSellerSignature())) {
+                !isSignatureValid(trade.getSeller().getPubKeyRing(), JsonUtil.objectToJsonWithBuyerSignature(message), message.getSellerSignature())) {
             throw new IllegalArgumentException("The seller signature is invalid for the " + message.getClass().getSimpleName() + " for " + trade.getClass().getSimpleName() + " " + trade.getId());
         }
 
