@@ -1076,13 +1076,14 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                     deferPublishPayout); // instruct trader to defer publishing payout tx because peer is expected to publish imminently
             receiverPeer.setDisputeClosedMessage(disputeClosedMessage);
 
-            // send dispute closed message
+            // send dispute closed message to the trader's address in the contract, as for chat messages
+            NodeAddress receiverAddress = getNodeAddressPubKeyRingTuple(dispute).first;
             log.info("Send {} to trader {}. tradeId={}, {}.uid={}, chatMessage.uid={}",
-                    disputeClosedMessage.getClass().getSimpleName(), receiver.getNodeAddress(),
+                    disputeClosedMessage.getClass().getSimpleName(), receiverAddress,
                     disputeClosedMessage.getClass().getSimpleName(), disputeClosedMessage.getTradeId(),
                     disputeClosedMessage.getUid(), disputeResult.getChatMessage().getUid());
             recordPendingMessage(disputeClosedMessage.getClass().getSimpleName());
-            mailboxMessageService.sendEncryptedMailboxMessage(receiver.getNodeAddress(),
+            mailboxMessageService.sendEncryptedMailboxMessage(receiverAddress,
                     dispute.getTraderPubKeyRing(),
                     disputeClosedMessage,
                     new SendMailboxMessageListener() {
@@ -1090,7 +1091,7 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                         public void onArrived() {
                             log.info("{} arrived at trader {}. tradeId={}, disputeClosedMessage.uid={}, " +
                                             "chatMessage.uid={}",
-                                    disputeClosedMessage.getClass().getSimpleName(), receiver.getNodeAddress(),
+                                    disputeClosedMessage.getClass().getSimpleName(), receiverAddress,
                                     disputeClosedMessage.getTradeId(), disputeClosedMessage.getUid(),
                                     disputeResult.getChatMessage().getUid());
 
@@ -1109,7 +1110,7 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                         public void onStoredInMailbox() {
                             log.info("{} stored in mailbox for trader {}. tradeId={}, DisputeClosedMessage.uid={}, " +
                                             "chatMessage.uid={}",
-                                    disputeClosedMessage.getClass().getSimpleName(), receiver.getNodeAddress(),
+                                    disputeClosedMessage.getClass().getSimpleName(), receiverAddress,
                                     disputeClosedMessage.getTradeId(), disputeClosedMessage.getUid(),
                                     disputeResult.getChatMessage().getUid());
 
@@ -1128,7 +1129,7 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                         public void onFault(String errorMessage) {
                             log.error("{} failed: Trader {}. tradeId={}, DisputeClosedMessage.uid={}, " +
                                             "chatMessage.uid={}, errorMessage={}",
-                                    disputeClosedMessage.getClass().getSimpleName(), receiver.getNodeAddress(),
+                                    disputeClosedMessage.getClass().getSimpleName(), receiverAddress,
                                     disputeClosedMessage.getTradeId(), disputeClosedMessage.getUid(),
                                     disputeResult.getChatMessage().getUid(), errorMessage);
 

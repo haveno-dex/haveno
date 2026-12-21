@@ -4,6 +4,7 @@ import haveno.common.ThreadUtils;
 import haveno.common.crypto.Hash;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.KeyStorage;
+import haveno.common.crypto.PubKeyRing;
 import haveno.common.app.Version;
 import haveno.common.file.FileUtil;
 import haveno.common.util.Utilities;
@@ -42,8 +43,10 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
@@ -289,6 +292,45 @@ public class DisputeClosedMessageBindingTest {
             fixture.newRuling();
             fixture.handle(fixture.nack("new-ruling-export"));
             fixture.assertResends(TradeProtocol.MAX_ATTEMPTS + 1);
+        }
+    }
+
+    @Test
+    public void rulingIsSentToTheTradersAddressInTheContract() {
+        ArbitrationManager previousManager = HavenoUtils.arbitrationManager;
+        try {
+            NodeAddress contractAddress = new NodeAddress("contract.onion", 9999);
+            P2PService p2p = mock(P2PService.class);
+            MailboxMessageService mailbox = mock(MailboxMessageService.class);
+            when(p2p.getMailboxMessageService()).thenReturn(mailbox);
+            when(p2p.getAddress()).thenReturn(new NodeAddress("127.0.0.1", 9998));
+            TradeManager tradeManager = mock(TradeManager.class);
+            ArbitrationManager manager = new ArbitrationManager(p2p, null, null, null, null, tradeManager, null, null, arbitratorKeyRing,
+                    mock(ArbitrationDisputeListService.class), null, null);
+
+            // the trade's stored address of the trader differs from the contract's
+            PubKeyRing traderKeyRing = mock(PubKeyRing.class);
+            TradePeer trader = new TradePeer();
+            trader.setNodeAddress(new NodeAddress("moved.onion", 9999));
+            Trade trade = mock(Trade.class);
+            when(trade.getTradePeer(traderKeyRing)).thenReturn(trader);
+            when(trade.getBuyer()).thenReturn(trader);
+            when(trade.getSeller()).thenReturn(new TradePeer());
+            when(trade.getSelf()).thenReturn(new TradePeer());
+            when(tradeManager.getTrade("trade")).thenReturn(trade);
+            Dispute dispute = mock(Dispute.class, RETURNS_DEEP_STUBS);
+            when(dispute.getTradeId()).thenReturn("trade");
+            when(dispute.getTraderPubKeyRing()).thenReturn(traderKeyRing);
+            when(dispute.getAgentPubKeyRing()).thenReturn(arbitratorKeyRing.getPubKeyRing());
+            when(dispute.getContract().getBuyerPubKeyRing()).thenReturn(traderKeyRing);
+            when(dispute.getContract().getBuyerNodeAddress()).thenReturn(contractAddress);
+            DisputeResult ruling = new DisputeResult("trade", 1);
+            ruling.setChatMessage(new ChatMessage(SupportType.ARBITRATION, "trade", 1, false, "summary", new NodeAddress("127.0.0.1", 9998)));
+
+            manager.closeDisputeTicket(ruling, dispute, "summary", () -> { }, (errorMessage, throwable) -> fail(errorMessage));
+            verify(mailbox).sendEncryptedMailboxMessage(eq(contractAddress), eq(traderKeyRing), any(DisputeClosedMessage.class), any());
+        } finally {
+            HavenoUtils.arbitrationManager = previousManager;
         }
     }
 

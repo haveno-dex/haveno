@@ -57,6 +57,8 @@ import haveno.core.trade.protocol.SellerProtocol;
 import haveno.core.trade.protocol.TradePeer;
 import haveno.core.trade.protocol.TradePeer.CancelState;
 import haveno.core.trade.protocol.TradeProtocol;
+import haveno.core.trade.protocol.tasks.ArbitratorSendDisputeOpenedMessageToBuyer;
+import haveno.core.trade.protocol.tasks.ArbitratorSendDisputeOpenedMessageToSeller;
 import haveno.core.trade.protocol.tasks.BuyerSendPaymentSentMessageToSeller;
 import haveno.core.trade.protocol.tasks.ProcessPaymentReceivedMessage;
 import haveno.core.trade.protocol.tasks.SellerSendPaymentReceivedMessageToArbitrator;
@@ -306,6 +308,35 @@ public class TradeTest {
             verify(error, never()).handleErrorMessage(anyString());
             assertEquals(Trade.State.BUYER_SEND_FAILED_PAYMENT_SENT_MSG, trade.getState());
         }
+    }
+
+    @Test
+    public void testArbitratorSendsDisputeOpenedMessageToContractAddress() {
+        NodeAddress buyerAddress = new NodeAddress("buyer.onion", 9999);
+        NodeAddress sellerAddress = new NodeAddress("seller.onion", 9999);
+        Trade trade = mock(Trade.class);
+        Contract contract = mock(Contract.class);
+        when(contract.getBuyerNodeAddress()).thenReturn(buyerAddress);
+        when(contract.getSellerNodeAddress()).thenReturn(sellerAddress);
+        when(trade.getContract()).thenReturn(contract);
+
+        // the trade's stored addresses of the traders differ from the contract's
+        TradePeer buyer = new TradePeer();
+        TradePeer seller = new TradePeer();
+        buyer.setNodeAddress(new NodeAddress("moved.onion", 9999));
+        seller.setNodeAddress(new NodeAddress("moved.onion", 9998));
+        when(trade.getBuyer()).thenReturn(buyer);
+        when(trade.getSeller()).thenReturn(seller);
+        assertEquals(buyerAddress, new ArbitratorSendDisputeOpenedMessageToBuyer(null, trade) {
+            NodeAddress receiverAddress() {
+                return getReceiverNodeAddress();
+            }
+        }.receiverAddress());
+        assertEquals(sellerAddress, new ArbitratorSendDisputeOpenedMessageToSeller(null, trade) {
+            NodeAddress receiverAddress() {
+                return getReceiverNodeAddress();
+            }
+        }.receiverAddress());
     }
 
     @Test
