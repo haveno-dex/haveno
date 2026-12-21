@@ -28,9 +28,11 @@ import haveno.core.support.dispute.Dispute;
 import haveno.core.support.dispute.messages.DisputeOpenedMessage;
 import haveno.core.support.messages.ChatMessage;
 import haveno.core.trade.ArbitratorTrade;
+import haveno.core.trade.Contract;
 import haveno.core.trade.HavenoUtils;
 import haveno.core.trade.Trade;
 import haveno.core.trade.messages.TradeMailboxMessage;
+import haveno.network.p2p.NodeAddress;
 import haveno.network.p2p.mailbox.MailboxMessage;
 import javafx.beans.value.ChangeListener;
 import lombok.EqualsAndHashCode;
@@ -89,6 +91,13 @@ public abstract class ArbitratorSendDisputeOpenedMessage extends SendMailboxMess
 
     protected ChatMessage getSystemChatMessage() {
         return getDispute().get().getChatMessages().get(0);
+    }
+
+    // the trader's address in the contract, as for the arbitrator's chat messages, since the stored address moves with the trader's messages
+    @Override
+    protected NodeAddress getReceiverNodeAddress() {
+        Contract contract = trade.getContract();
+        return getReceiver() == trade.getBuyer() ? contract.getBuyerNodeAddress() : contract.getSellerNodeAddress();
     }
 
     @Override
