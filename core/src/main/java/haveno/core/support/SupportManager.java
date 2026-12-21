@@ -105,7 +105,7 @@ public abstract class SupportManager {
         });
     }
 
-    // base implementation for subclasses to verify trade peer and update node address if changed
+    // base implementation for subclasses to verify trade peer
     protected void onSupportMessage(DecryptedMessageWithPubKey decryptedMessageWithPubKey, SupportMessage networkEnvelope) {
         Trade trade = tradeManager.getTrade(networkEnvelope.getTradeId());
         if (trade == null) {
@@ -113,13 +113,9 @@ public abstract class SupportManager {
             return;
         }
 
-        // update verified peer node address if changed
+        // require a verified peer, whose node address is fixed for the trade
         TradePeer verifiedPeer = trade.getVerifiedTradePeer(decryptedMessageWithPubKey);
         if (verifiedPeer == null) throw new IllegalStateException("Received " + networkEnvelope.getClass().getSimpleName() + " from unknown peer " + networkEnvelope.getSenderNodeAddress() + " for tradeId=" + networkEnvelope.getTradeId() + " and uid=" + networkEnvelope.getUid());
-        else if (networkEnvelope.getSenderNodeAddress() != null && !networkEnvelope.getSenderNodeAddress().equals(verifiedPeer.getNodeAddress())) {
-            log.info("Updating verified peer node address from {} to {} based on support message of type {}", verifiedPeer.getNodeAddress(), networkEnvelope.getSenderNodeAddress(), networkEnvelope.getClass().getSimpleName());
-            trade.updateNodeAddress(verifiedPeer, networkEnvelope.getSenderNodeAddress()); // this can throw error for caller to catch and process
-        }
     }
 
 

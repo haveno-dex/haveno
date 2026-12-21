@@ -2867,16 +2867,6 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         return null;
     }
 
-    public void updateNodeAddress(TradePeer verifiedPeer, NodeAddress nodeAddress) {
-        for (TradePeer peer : getAllPeers()) {
-            if (verifiedPeer == peer) continue;
-            if (nodeAddress.equals(peer.getNodeAddress())) {
-                throw new IllegalArgumentException("Refusing to update node address to " + nodeAddress + " for " + getClass().getSimpleName() + " " + getShortId() + " because it is already used by another peer " + getPeerRole(peer));
-            }
-        }
-        verifiedPeer.setNodeAddress(nodeAddress);
-    }
-
     public String getRole() {
         if (isBuyer()) return "Buyer";
         if (isSeller()) return "Seller";
@@ -4868,6 +4858,13 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
         trade.tradeStatisticsPublished = proto.getTradeStatisticsPublished();
         trade.takerSignAgeVerified = proto.getTakerSignAgeVerified();
         trade.payoutHeight = proto.getPayoutHeight() == 0 || !trade.isPayoutConfirmed() ? null : proto.getPayoutHeight(); // drop a height stored without a confirmed payout, e.g. after a reorg, so pool checks resume
+
+        // a peer's node address is the contract's, also where an earlier version moved it
+        if (trade.contract != null) {
+            if (!trade.isBuyer()) trade.getBuyer().setNodeAddress(trade.contract.getBuyerNodeAddress());
+            if (!trade.isSeller()) trade.getSeller().setNodeAddress(trade.contract.getSellerNodeAddress());
+            if (!trade.isArbitrator()) trade.getArbitrator().setNodeAddress(trade.contract.getArbitratorNodeAddress());
+        }
 
         trade.chatMessages.addAll(proto.getChatMessageList().stream()
                 .map(ChatMessage::fromPayloadProto)
