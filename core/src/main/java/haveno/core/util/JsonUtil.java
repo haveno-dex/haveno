@@ -27,23 +27,29 @@ import haveno.common.util.JsonExclude;
 import haveno.common.util.Utilities;
 import haveno.core.offer.OfferPayload;
 import haveno.core.trade.Contract;
+import haveno.core.trade.messages.PaymentSentMessage;
 import java.lang.reflect.Type;
 
 
 public class JsonUtil {
     public static String objectToJson(Object object) {
-        return objectToJson(object, false);
+        return objectToJson(object, false, false);
+    }
+
+    // Json of a payment message as signed before v1.15, which includes the buyer signature of a payment sent message.
+    public static String objectToJsonWithBuyerSignature(Object object) {
+        return objectToJson(object, false, true);
     }
 
     // Display-only variant that encodes byte[] fields as hex strings instead of number arrays.
     // Must not be used for the signed contract json, which would change the hash and break trades.
     public static String objectToJsonWithHexBytes(Object object) {
-        return objectToJson(object, true);
+        return objectToJson(object, true, false);
     }
 
-    private static String objectToJson(Object object, boolean hexBytes) {
+    private static String objectToJson(Object object, boolean hexBytes, boolean withBuyerSignature) {
         GsonBuilder gsonBuilder = new GsonBuilder()
-                .setExclusionStrategies(new AnnotationExclusionStrategy())
+                .setExclusionStrategies(new AnnotationExclusionStrategy(withBuyerSignature))
                 .setPrettyPrinting();
         if (object instanceof Contract || object instanceof OfferPayload) {
             gsonBuilder.registerTypeAdapter(OfferPayload.class,
@@ -63,8 +69,15 @@ public class JsonUtil {
     }
 
     private static class AnnotationExclusionStrategy implements ExclusionStrategy {
+        private final boolean withBuyerSignature;
+
+        private AnnotationExclusionStrategy(boolean withBuyerSignature) {
+            this.withBuyerSignature = withBuyerSignature;
+        }
+
         @Override
         public boolean shouldSkipField(FieldAttributes f) {
+            if (withBuyerSignature && f.getDeclaringClass() == PaymentSentMessage.class && f.getName().equals("buyerSignature")) return false;
             return f.getAnnotation(JsonExclude.class) != null;
         }
 

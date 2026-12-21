@@ -422,7 +422,9 @@ public class TradeTest {
         PaymentSentMessage legacy = new PaymentSentMessage(seller.getId(), sent.getSenderNodeAddress(), null, null, "legacy", null, null, null, null);
         legacy.setBuyerSignature(HavenoUtils.sign(buyerKey.getPrivate(), JsonUtil.objectToJson(legacy)));
         HavenoUtils.verifyPaymentSentMessage(arbitrator, legacy);
-        other.setSellerSignature(HavenoUtils.sign(sellerKey.getPrivate(), JsonUtil.objectToJson(other)));
+        String otherAsJson = JsonUtil.objectToJsonWithBuyerSignature(other);
+        assertTrue(otherAsJson.contains("buyerSignature") && !JsonUtil.objectToJson(other).contains("buyerSignature"));
+        other.setSellerSignature(HavenoUtils.sign(sellerKey.getPrivate(), otherAsJson));
         HavenoUtils.verifyPaymentReceivedMessage(arbitrator, other);
         process.invoke(task, other);
 
