@@ -2629,12 +2629,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                         preserveFundingTx ? originalOfferPayload.getReserveTxKeyImages() : null,
                         originalOfferPayload.getExtraInfo());
 
-                // cancel old offer
-                log.info("Canceling outdated offer id={}", originalOffer.getId());
-                boolean wasDeactivated = originalOpenOffer.isDeactivated();
-                doCancelOffer(originalOpenOffer, false, !preserveFundingTx);
-
                 // create new offer
+                boolean wasDeactivated = originalOpenOffer.isDeactivated();
                 Offer updatedOffer = new Offer(updatedPayload);
                 updatedOffer.setPriceFeedService(priceFeedService);
                 long normalizedTriggerPrice = originalOffer.isInverted() ? PriceUtil.invertLongPrice(originalOpenOffer.getTriggerPrice(), originalOffer.getCounterCurrencyCode()) : originalOpenOffer.getTriggerPrice();
@@ -2652,11 +2648,24 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 if (wasDeactivated) {
                     updatedOpenOffer.deactivate(false); 
                 }
-                updatedOpenOffers.add(updatedOpenOffer);
+
+                // cancel old offer
+                log.info("Canceling outdated offer id={}", originalOffer.getId());
+                if (preserveFundingTx) {
+                    synchronized (openOffers.getList()) { // preserved funds always have an owner among the open offers
+                        doCancelOffer(originalOpenOffer, false, false);
+                        doAddOpenOffer(updatedOpenOffer);
+                    }
+                    requestPersistence();
+                    log.info("Updating offer completed. id={}", updatedOpenOffer.getId());
+                } else {
+                    doCancelOffer(originalOpenOffer, false, true);
+                    updatedOpenOffers.add(updatedOpenOffer);
+                }
             }
         });
 
-        // add updated open offers
+        // add updated open offers whose funds were released
         updatedOpenOffers.forEach(updatedOpenOffer -> {
             doAddOpenOffer(updatedOpenOffer);
             requestPersistence();

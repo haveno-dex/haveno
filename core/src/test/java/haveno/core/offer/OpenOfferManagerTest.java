@@ -3,6 +3,7 @@ package haveno.core.offer;
 import haveno.common.ThreadUtils;
 import haveno.common.Timer;
 import haveno.common.UserThread;
+import haveno.common.app.Capability;
 import haveno.common.app.Version;
 import haveno.common.crypto.Encryption;
 import haveno.common.crypto.KeyRing;
@@ -76,6 +77,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ListChangeListener;
 import org.mockito.ArgumentCaptor;
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -2368,6 +2370,63 @@ public class OpenOfferManagerTest {
             HavenoUtils.openOfferManager = originalManager;
             HavenoUtils.tradeManager = originalTradeManager;
         }
+    }
+
+    @Test
+    public void testRewrittenOfferAlwaysOwnsItsPreservedFunds() throws Exception {
+
+        // an offer with an outdated owner address, which is rewritten with its funding preserved
+        String keyImage = "reserved-key-image";
+        PubKeyRing keys = new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic());
+        OfferPayload payload = OfferPayload.fromProto(make(btcUsdOffer.but(with(pubKeyRing, keys))).getOfferPayload().toProtoMessage().getOfferPayload().toBuilder()
+                .setOwnerNodeAddress(new NodeAddress("outdated.onion", 9999).toProtoMessage())
+                .setMakerFeePct(HavenoUtils.getMakerFeePct("USD", false))
+                .setTakerFeePct(HavenoUtils.getTakerFeePct("USD", false))
+                .setPenaltyFeePct(HavenoUtils.PENALTY_FEE_PCT)
+                .setBuyerSecurityDepositPct(Restrictions.getMinSecurityDepositPct())
+                .setSellerSecurityDepositPct(Restrictions.getMinSecurityDepositPct())
+                .setProtocolVersion(Version.TRADE_PROTOCOL_VERSION)
+                .putExtraData(OfferPayload.CAPABILITIES, Capability.MEDIATION.ordinal() + "," + Capability.REFUND_AGENT.ordinal())
+                .addReserveTxKeyImages(keyImage).build());
+        OpenOffer openOffer = new OpenOffer(new Offer(payload));
+        openOffer.setReserveTxHash("reserve-tx");
+
+        NodeAddress address = new NodeAddress("current.onion", 9999);
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getAddress()).thenReturn(address);
+        XmrConnectionService xmrConnectionService = mock(XmrConnectionService.class);
+        when(xmrConnectionService.getKeyImagePoller()).thenReturn(mock(XmrKeyImagePoller.class));
+        ClosedTradableManager closedTradableManager = mock(ClosedTradableManager.class);
+        OpenOfferManager manager = new OpenOfferManager(coreContext, null, null, p2PService, xmrConnectionService, null, null, null, mock(OfferBookService.class),
+                closedTradableManager, null, null, null, null, null, filterManager, null, persistenceManager, signedOfferPersistenceManager, null);
+        manager.getObservableList().add(openOffer);
+
+        // at each change another thread reads the open offers, as the reconciliation of reserved outputs does
+        List<CompletableFuture<Boolean>> ownerFound = new ArrayList<>();
+        manager.getObservableList().addListener((ListChangeListener<OpenOffer>) change -> ownerFound.add(CompletableFuture.supplyAsync(() -> manager.getOpenOffers().stream()
+                .anyMatch(offer -> offer.getOffer().getOfferPayload().getReserveTxKeyImages().contains(keyImage)))));
+        doAnswer(invocation -> {
+            try {
+                if (!ownerFound.isEmpty()) ownerFound.get(0).get(1, TimeUnit.SECONDS); // a record made after the removal gives the read which follows it time to finish
+            } catch (TimeoutException e) {
+                // the read waits for the list lock
+            }
+            return null;
+        }).when(closedTradableManager).add(any());
+
+        var rewrite = OpenOfferManager.class.getDeclaredMethod("maybeUpdatePersistedOffers");
+        rewrite.setAccessible(true);
+        rewrite.invoke(manager);
+
+        assertEquals(2, ownerFound.size());
+        for (CompletableFuture<Boolean> found : ownerFound) assertTrue(found.get(10, TimeUnit.SECONDS));
+        assertEquals(1, manager.getOpenOffers().size());
+        OpenOffer rewritten = manager.getOpenOffers().get(0);
+        assertEquals(address, rewritten.getOffer().getOfferPayload().getOwnerNodeAddress());
+        assertEquals(List.of(keyImage), rewritten.getOffer().getOfferPayload().getReserveTxKeyImages());
+        assertEquals("reserve-tx", rewritten.getReserveTxHash());
+        assertTrue(openOffer.isCanceled());
+        verify(closedTradableManager).add(openOffer);
     }
 
     private OpenOfferManager createOfferManager(P2PService p2PService,
