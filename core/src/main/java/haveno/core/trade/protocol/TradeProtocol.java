@@ -805,9 +805,9 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                             log.warn("Ignoring PaymentReceivedMessage which was already processed and responded to for {} {}", trade.getClass().getSimpleName(), trade.getId());
                             return;
                         }
-                        latchTrade();
-                        Validator.checkTradeId(processModel.getOfferId(), message);
-                        processModel.setTradeMessage(message);
+
+                        // wait for the trade's wallet, which can advance the phase
+                        trade.awaitInitialized();
 
                         // check minimum trade phase
                         if (trade.isBuyer() && trade.getPhase().ordinal() < Trade.Phase.PAYMENT_SENT.ordinal()) {
@@ -823,6 +823,10 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                             return;
                         }
 
+                        // latch and set the message once it is to be processed, since an ignored message never unlatches
+                        latchTrade();
+                        Validator.checkTradeId(processModel.getOfferId(), message);
+                        processModel.setTradeMessage(message);
                         expect(anyPhase()
                             .with(message)
                             .from(peer))
