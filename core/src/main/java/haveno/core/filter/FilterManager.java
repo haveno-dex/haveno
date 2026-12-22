@@ -484,9 +484,10 @@ public class FilterManager {
     }
 
     public boolean isWitnessSignerPubKeyBanned(String witnessSignerPubKeyAsHex) {
-        return getFilter() != null &&
-                getFilter().getBannedAccountWitnessSignerPubKeys() != null &&
-                getFilter().getBannedAccountWitnessSignerPubKeys().stream()
+        Filter filter = getFilter();
+        return filter != null &&
+                filter.getBannedAccountWitnessSignerPubKeys() != null &&
+                filter.getBannedAccountWitnessSignerPubKeys().stream()
                         .anyMatch(e -> e.equals(witnessSignerPubKeyAsHex));
     }
 
