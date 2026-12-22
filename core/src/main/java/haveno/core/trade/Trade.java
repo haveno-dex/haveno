@@ -172,6 +172,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     public static final int NUM_BLOCKS_DEPOSITS_FINALIZED = 30; // ~1 hour before deposits are considered finalized
     public static final int NUM_BLOCKS_PAYOUT_FINALIZED = Config.baseCurrencyNetwork().isLocal() ? 60 : 720; // ~1 day before payout is considered finalized, after which the multisig wallet is retained but no longer opened or synced
     public static final int NUM_BLOCKS_PAYOUT_DELETED = Config.baseCurrencyNetwork().isLocal() ? 420 : 5040; // ~7 days before the retained multisig wallet is deleted (must be finalized first)
+    private static final List<String> REFUSED_IMPORT_ERRORS = Arrays.asList("Bad multisig info file magic", "Unexpected ciphertext size", "Failed to authenticate ciphertext", "Bad data size", // other errors of the wallet for a multisig hex which it refuses
+            "Failed to load output data", "is not in the main subgroup", "Signer is not a member of this multisig wallet", "Mismatched signers in imported multisig info");
     private static final BigInteger MAX_PAYOUT_TX_CHANGE = BigInteger.valueOf(100000); // max atomic units left in multisig after payout
     public static final long DEFER_PUBLISH_MS = 25000; // 25 seconds
     public static final long POLL_WALLET_NORMALLY_DEFAULT_PERIOD_MS = 120000; // 2 minutes
@@ -1180,6 +1182,11 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
     // TODO: checking error strings isn't robust, but the library doesn't provide a way to check if multisig hex is invalid. throw IllegalArgumentException from library on invalid multisig hex?
     private boolean isInvalidImportError(String errMsg) {
         return errMsg.contains("Failed to parse hex") || errMsg.contains("Multisig info is for a different account");
+    }
+
+    private boolean isRefusedImportError(String errMsg) {
+        for (String refusedImportError : REFUSED_IMPORT_ERRORS) if (errMsg.contains(refusedImportError)) return true;
+        return false;
     }
 
     public void changeWalletPassword(String newPassword) {
@@ -3987,7 +3994,8 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             } catch (MoneroError e) {
 
                 // import multisig hex individually if one is invalid
-                if (isInvalidImportError(e.getMessage())) {
+                MoneroError refusedError = isRefusedImportError(e.getMessage()) ? e : null;
+                if (refusedError != null || isInvalidImportError(e.getMessage())) {
                     log.warn("Peer has invalid multisig hex for {} {}, importing individually", getClass().getSimpleName(), getShortId());
                     boolean imported = false;
                     Exception lastError = null;
@@ -3998,13 +4006,16 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                             imported = true;
                         } catch (MoneroError e2) {
                             lastError = e2;
-                            if (isInvalidImportError(e2.getMessage())) {
+                            if (isInvalidImportError(e2.getMessage()) || isRefusedImportError(e2.getMessage())) {
                                 log.warn("{} has invalid multisig hex for {} {}, error={}, multisigHex={}", getPeerRole(peer), getClass().getSimpleName(), getShortId(), e2.getMessage(), peer.getUpdatedMultisigHex());
+                                if (refusedError == null && !isInvalidImportError(e2.getMessage())) refusedError = e2;
                             } else {
                                 throw e2;
                             }
                         }
                     }
+                    // throw the wallet's refusal as without importing individually, unless the other hexes complete the deposits' import
+                    if (refusedError != null && (!imported || isMultisigImportNeededForDeposits())) throw refusedError;
                     if (!imported) throw new IllegalArgumentException("Could not import any multisig hexes for " + getClass().getSimpleName() + " " + getShortId(), lastError);
                 } else {
                     throw e;
