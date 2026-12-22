@@ -367,6 +367,42 @@ public class TradeTest {
     }
 
     @Test
+    public void testEarlyPaymentReceivedMessageDoesNotLatchTrade() {
+        try (MockedStatic<ThreadUtils> threads = mockStatic(ThreadUtils.class)) {
+            threads.when(() -> ThreadUtils.execute(any(Runnable.class), anyString())).thenAnswer(invocation -> {
+                invocation.getArgument(0, Runnable.class).run();
+                return null;
+            });
+            var sellerKey = Sig.generateKeyPair();
+            PaymentReceivedMessage message = new PaymentReceivedMessage("trade-id", new NodeAddress("seller.onion", 9999), "uid", null, null, null, false, null, null, null, null);
+            message.setSellerSignature(HavenoUtils.sign(sellerKey.getPrivate(), JsonUtil.objectToJsonWithBuyerSignature(message)));
+            Trade trade = mock(BuyerTrade.class, RETURNS_DEEP_STUBS);
+            when(trade.getId()).thenReturn("trade-id");
+            when(trade.getProcessModel().getOfferId()).thenReturn("trade-id");
+            when(trade.getLock()).thenReturn(new Object());
+            when(trade.isInitialized()).thenReturn(true);
+            when(trade.isBuyer()).thenReturn(true);
+            when(trade.getContractHash()).thenReturn(null);
+            when(trade.getSeller().getPubKeyRing()).thenReturn(new PubKeyRing(sellerKey.getPublic(), Encryption.generateKeyPair().getPublic()));
+            when(trade.getSeller().getPaymentReceivedMessage()).thenReturn(message);
+            doAnswer(invocation -> {
+                invocation.getArgument(0, Runnable.class).run();
+                return null;
+            }).when(trade).persistNow(any());
+            TestProtocol protocol = new TestProtocol(trade);
+
+            // a message which arrives before the buyer confirmed the payment is ignored, and the trade can be latched again
+            when(trade.getPhase()).thenReturn(Trade.Phase.DEPOSITS_UNLOCKED);
+            protocol.receive(message);
+            InOrder order = inOrder(trade);
+            order.verify(trade).awaitInitialized();
+            order.verify(trade).getPhase();
+            verify(trade.getProcessModel(), never()).setTradeMessage(any());
+            protocol.complete(message.getSenderNodeAddress(), mock(DepositResponse.class));
+        }
+    }
+
+    @Test
     public void testOnlyBuyerSignsUnsignedPayoutWithoutPaymentSentMessage() throws Exception {
         Trade trade = mock(Trade.class, RETURNS_DEEP_STUBS);
         PaymentReceivedMessage message = mock(PaymentReceivedMessage.class);
@@ -1609,6 +1645,10 @@ public class TradeTest {
         private void complete(NodeAddress sender, TradeMessage message) {
             latchTrade();
             handleTaskRunnerSuccess(sender, message);
+        }
+
+        private void receive(PaymentReceivedMessage message) {
+            handle(message, message.getSenderNodeAddress());
         }
 
         private void onRestart() {
