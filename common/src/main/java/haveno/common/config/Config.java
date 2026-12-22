@@ -826,7 +826,7 @@ public class Config {
             this.helpRequested = options.has(helpOpt);
             this.configFile = configFile;
             this.nodePort = options.valueOf(nodePortOpt);
-            this.hiddenServiceAddress = options.valueOf(hiddenServiceAddressOpt);
+            this.hiddenServiceAddress = options.valueOf(hiddenServiceAddressOpt).toLowerCase(Locale.ROOT); // the form which the onion service key proves
             this.hiddenServiceKeyFile = options.has(hiddenServiceKeyFileOpt) ?
                     options.valueOf(hiddenServiceKeyFileOpt).toFile() : null;
             this.walletRpcBindPort = options.valueOf(walletRpcBindPortOpt);

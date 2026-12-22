@@ -323,6 +323,7 @@ public class ConfigTests {
         keyFile.deleteOnExit();
         assertNull(configWithOpts().hiddenServiceKeyFile);
         assertEquals(keyFile, configWithOpts(opt(HIDDEN_SERVICE_ADDRESS, "static.onion"), opt(HIDDEN_SERVICE_KEY_FILE, keyFile)).hiddenServiceKeyFile);
+        assertEquals("static.onion", configWithOpts(opt(HIDDEN_SERVICE_ADDRESS, "STATIC.onion"), opt(HIDDEN_SERVICE_KEY_FILE, keyFile)).hiddenServiceAddress);
         assertThrows(ConfigException.class, () -> configWithOpts(opt(HIDDEN_SERVICE_ADDRESS, "static.onion")));
         assertThrows(ConfigException.class, () -> configWithOpts(opt(HIDDEN_SERVICE_KEY_FILE, keyFile)));
         assertThrows(ConfigException.class, () -> configWithOpts(opt(HIDDEN_SERVICE_ADDRESS, "static.onion"), opt(HIDDEN_SERVICE_KEY_FILE, new File(keyFile + ".missing"))));

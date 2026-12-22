@@ -37,10 +37,15 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.SequenceInputStream;
 import java.lang.reflect.Field;
+import java.net.ServerSocket;
 import java.net.Socket;
 import java.time.Instant;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -202,6 +207,52 @@ public class ConnectionTest {
         Connection dialed = connection(new SequenceInputStream(new ByteArrayInputStream(claim(dialer.sign(RECEIVER))), open()), new ByteArrayOutputStream(), SENDER, listener);
         verify(connectionListener, timeout(TIMEOUT_MS)).onDisconnect(eq(CloseConnectionReason.RULE_VIOLATION), same(dialed));
         assertEquals(RuleViolation.INVALID_ADDRESS_PROOF, dialed.getRuleViolation());
+    }
+
+    @Test
+    public void testOnionAddressInUpperCaseIsNotDialed() throws Exception {
+        // a contract of an earlier version can spell a peer's address in upper case, which Tor takes as the same address
+        NodeAddress upperCase = new NodeAddress(RECEIVER.getHostName().substring(0, 56).toUpperCase(Locale.ROOT) + ".onion", RECEIVER.getPort());
+        Map<String, Integer> ports = new ConcurrentHashMap<>();
+        TestNode node = new TestNode(RECEIVER, listener, resolver, ports);
+        TestNode peer = new TestNode(SENDER, dialer, resolver, ports);
+        MessageListener atNode = mock(MessageListener.class);
+        node.addMessageListener(atNode);
+        try {
+            // the node would refuse the proof for that spelling after the write, so the send fails as to a peer which is offline
+            assertThrows(ExecutionException.class, () -> peer.sendMessage(upperCase, claim).get(TIMEOUT_MS, TimeUnit.MILLISECONDS));
+            assertTrue(peer.getAllConnections().isEmpty());
+            peer.sendMessage(RECEIVER, claim).get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
+            verify(atNode, timeout(TIMEOUT_MS)).onMessage(same(claim), any(Connection.class));
+            assertEquals(1, node.getAllConnections().size());
+        } finally {
+            node.shutDown(null);
+            peer.shutDown(null);
+        }
+    }
+
+    // a node which listens on a local port and reaches an onion address in any case, as Tor does
+    private static class TestNode extends NetworkNode {
+        private final Map<String, Integer> ports;
+
+        TestNode(NodeAddress address, OnionAddressAuthentication authentication, NetworkProtoResolver resolver, Map<String, Integer> ports) throws IOException {
+            super(address.getPort(), resolver, null, 12);
+            this.ports = ports;
+            onionAuthentication = authentication;
+            nodeAddressProperty.set(address);
+            ServerSocket serverSocket = new ServerSocket(0);
+            ports.put(address.getHostName(), serverSocket.getLocalPort());
+            startServer(serverSocket);
+        }
+
+        @Override
+        public void start(SetupListener setupListener) {
+        }
+
+        @Override
+        protected Socket createSocket(NodeAddress peersNodeAddress) throws IOException {
+            return new Socket("localhost", ports.get(peersNodeAddress.getHostName().toLowerCase(Locale.ROOT)));
+        }
     }
 
     private Connection openConnection(byte[]... frames) throws IOException {
