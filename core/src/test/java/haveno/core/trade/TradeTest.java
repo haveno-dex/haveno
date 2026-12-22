@@ -83,12 +83,14 @@ import haveno.network.p2p.network.NetworkNode;
 import javafx.beans.property.SimpleObjectProperty;
 import monero.common.MoneroError;
 import monero.common.MoneroRpcConnection;
+import monero.daemon.model.MoneroKeyImage;
 import monero.wallet.MoneroWallet;
 import monero.wallet.model.MoneroCheckTx;
 import monero.wallet.model.MoneroDestination;
 import monero.wallet.model.MoneroIncomingTransfer;
 import monero.wallet.model.MoneroMultisigSignResult;
 import monero.wallet.model.MoneroOutgoingTransfer;
+import monero.wallet.model.MoneroOutputWallet;
 import monero.wallet.model.MoneroTxSet;
 import monero.wallet.model.MoneroTxWallet;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,6 +101,7 @@ import org.mockito.MockedStatic;
 
 import javax.crypto.SecretKey;
 import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
 import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Date;
@@ -130,6 +133,7 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -474,6 +478,102 @@ public class TradeTest {
         verify(arbitrator, never()).processPayoutTx(any(), anyBoolean(), anyBoolean());
         process.invoke(task, receipt);
         verify(arbitrator).processPayoutTx("unsigned", true, true);
+    }
+
+    @Test
+    public void testFundsBeyondDepositsDoNotBlockPayout() throws Exception {
+        Trade trade = fundedTrade(true);
+        MoneroWallet wallet = mock(MoneroWallet.class);
+        setField(XmrWalletBase.class, trade, "wallet", wallet);
+        BigInteger deposits = trade.getBuyer().getDepositTx().getIncomingAmount().add(trade.getSeller().getDepositTx().getIncomingAmount());
+        BigInteger fee = BigInteger.TEN;
+        BigInteger buyerAmount = BigInteger.valueOf(AMOUNT);
+        BigInteger sellerAmount = deposits.subtract(buyerAmount).subtract(fee);
+        MoneroTxWallet payoutTx = mock(MoneroTxWallet.class);
+        when(payoutTx.getUnlockTime()).thenReturn(BigInteger.ZERO);
+        when(payoutTx.getChangeAmount()).thenReturn(BigInteger.ZERO);
+        when(payoutTx.getOutputSum()).thenReturn(buyerAmount.add(sellerAmount));
+        when(payoutTx.getFee()).thenReturn(fee);
+        var verifyPayoutTx = Trade.class.getDeclaredMethod("verifyPayoutTx", MoneroTxWallet.class, BigInteger.class, BigInteger.class, BigInteger.class, BigInteger.class);
+        verifyPayoutTx.setAccessible(true);
+
+        // funds which no deposit sent are not part of the trade
+        BigInteger buyerDeposit = trade.getBuyer().getDepositTx().getIncomingAmount();
+        BigInteger sellerDeposit = trade.getSeller().getDepositTx().getIncomingAmount();
+        BigInteger extra = BigInteger.valueOf(1000000);
+        when(wallet.getUnlockedBalance()).thenReturn(deposits.add(extra));
+        doReturn(List.of(output("buyer", buyerDeposit), output("seller", sellerDeposit), output("extra", extra))).when(wallet).getOutputs();
+        verifyPayoutTx.invoke(trade, payoutTx, buyerAmount, sellerAmount, buyerAmount, sellerAmount);
+
+        // the payout must still release the deposits, which are read from the wallet and not from the trade's deposit txs
+        trade.getSeller().setDepositTx(null);
+        doReturn(List.of(output("buyer", buyerDeposit), output("seller", sellerDeposit.add(extra)))).when(wallet).getOutputs();
+        InvocationTargetException e = assertThrows(InvocationTargetException.class, () -> verifyPayoutTx.invoke(trade, payoutTx, buyerAmount, sellerAmount, buyerAmount, sellerAmount));
+        assertTrue(e.getCause() instanceof IllegalArgumentException);
+
+        // a dropped deposit leaves the balance of the other, so the payout is not held to the dropped amount
+        doReturn(List.of(output("buyer", buyerDeposit), output("extra", extra))).when(wallet).getOutputs();
+        verifyPayoutTx.invoke(trade, payoutTx, buyerAmount, sellerAmount, buyerAmount, sellerAmount);
+    }
+
+    @Test
+    public void testMultisigImportIsNeededOnlyForDeposits() throws Exception {
+        Trade trade = fundedTrade(true);
+        MoneroWallet wallet = mock(MoneroWallet.class);
+        setField(XmrWalletBase.class, trade, "wallet", wallet);
+        when(wallet.isMultisigImportNeeded()).thenReturn(true);
+        var isNeeded = Trade.class.getDeclaredMethod("isMultisigImportNeededForDeposits");
+        isNeeded.setAccessible(true);
+
+        // the deposits need the import
+        doReturn(List.of(output("buyer", false), output("seller", false))).when(wallet).getOutputs();
+        assertEquals(true, isNeeded.invoke(trade));
+
+        // only one deposit has it
+        doReturn(List.of(output("buyer", true), output("seller", false))).when(wallet).getOutputs();
+        assertEquals(true, isNeeded.invoke(trade));
+
+        // funds which no deposit sent do not need it
+        doReturn(List.of(output("buyer", true), output("seller", true), output("extra", false))).when(wallet).getOutputs();
+        assertEquals(false, isNeeded.invoke(trade));
+
+        // a deposit of two outputs needs it for both
+        doReturn(List.of(output("buyer", true), output("buyer", false), output("seller", true))).when(wallet).getOutputs();
+        assertEquals(true, isNeeded.invoke(trade));
+
+        // a deposit which the chain dropped has no output to import
+        doReturn(List.of(output("buyer", true), output("extra", false))).when(wallet).getOutputs();
+        assertEquals(false, isNeeded.invoke(trade));
+
+        // a deposit's output needs it before the trade's deposit tx is updated
+        trade.getSeller().setDepositTx(null);
+        doReturn(List.of(output("buyer", true), output("seller", false))).when(wallet).getOutputs();
+        assertEquals(true, isNeeded.invoke(trade));
+
+        // the buyer as taker without a deposit has no deposit output
+        when(trade.getOffer().getOfferPayload().isBuyerAsTakerWithoutDeposit()).thenReturn(true);
+        doReturn(List.of(output("buyer", false), output("seller", true))).when(wallet).getOutputs();
+        assertEquals(false, isNeeded.invoke(trade));
+        when(trade.getOffer().getOfferPayload().isBuyerAsTakerWithoutDeposit()).thenReturn(false);
+
+        // the wallet does not ask for an import
+        when(wallet.isMultisigImportNeeded()).thenReturn(false);
+        doReturn(List.of(output("buyer", false), output("seller", false))).when(wallet).getOutputs();
+        assertEquals(false, isNeeded.invoke(trade));
+    }
+
+    // a multisig wallet knows an output's key image once the multisig info of its outputs is imported
+    private static MoneroOutputWallet output(String txHash, boolean imported) {
+        MoneroOutputWallet output = mock(MoneroOutputWallet.class);
+        when(output.getTx()).thenReturn(new MoneroTxWallet().setHash(txHash));
+        when(output.getKeyImage()).thenReturn(imported ? new MoneroKeyImage("ki_" + txHash) : null);
+        return output;
+    }
+
+    private static MoneroOutputWallet output(String txHash, BigInteger amount) {
+        MoneroOutputWallet output = output(txHash, true);
+        when(output.getAmount()).thenReturn(amount);
+        return output;
     }
 
     @Test
