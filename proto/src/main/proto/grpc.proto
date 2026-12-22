@@ -1223,6 +1223,7 @@ message XmrBalanceInfo {
     uint64 pending_balance = 3 [jstype = JS_STRING];
     uint64 reserved_offer_balance = 4 [jstype = JS_STRING];
     uint64 reserved_trade_balance = 5 [jstype = JS_STRING];
+    uint64 unscheduled_balance = 6 [jstype = JS_STRING]; // balance which a new offer can be scheduled with
 }
 
 message AddressBalanceInfo {

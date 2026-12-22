@@ -1188,6 +1188,18 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         return unallocatedBalance;
     }
 
+    /**
+     * Get the wallet balance which a new offer can be scheduled with.
+     * 
+     * @return the unscheduled balance as BigInteger
+     */
+    public BigInteger getUnscheduledBalance() {
+        List<OpenOffer> openOffers = getOpenOffers();
+        BigInteger unscheduledBalance = BigInteger.ZERO;
+        for (MoneroTxWallet tx : xmrWalletService.getTxs(false)) unscheduledBalance = unscheduledBalance.add(getUnscheduledSpendableAmount(tx, openOffers));
+        return unscheduledBalance;
+    }
+
     public List<OpenOffer> getOpenOffers() {
         synchronized (openOffers.getList()) {
             return ImmutableList.copyOf(getObservableList());
@@ -1803,8 +1815,9 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
     private boolean isScheduledWithUnknownAmount(MoneroTxWallet tx, List<OpenOffer> openOffers) {
         for (OpenOffer openOffer : openOffers) {
-            if (openOffer.getScheduledTxHashes() == null) continue;
-            if (openOffer.getScheduledTxHashes().contains(tx.getHash()) && !tx.getHash().equals(openOffer.getSplitOutputTxHash())) {
+            List<String> scheduledTxHashes = openOffer.getScheduledTxHashes(); // read once since rescheduling replaces them
+            if (scheduledTxHashes == null) continue;
+            if (scheduledTxHashes.contains(tx.getHash()) && !tx.getHash().equals(openOffer.getSplitOutputTxHash())) {
                 return true;
             }
         }

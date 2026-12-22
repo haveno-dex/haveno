@@ -1320,6 +1320,30 @@ public class OpenOfferManagerTest {
     }
 
     @Test
+    public void testUnscheduledBalanceExcludesScheduledTxs() {
+        XmrWalletService walletService = mock(XmrWalletService.class);
+        MoneroTxWallet scheduledTx = new MoneroTxWallet().setHash("scheduled").setIsConfirmed(true).setIsFailed(false);
+        MoneroTxWallet unscheduledTx = new MoneroTxWallet().setHash("unscheduled").setIsConfirmed(true).setIsFailed(false);
+        scheduledTx.setOutputs(List.of(new MoneroOutputWallet().setAmount(BigInteger.TEN).setAccountIndex(0).setIsSpent(false).setIsFrozen(false).setTx(scheduledTx)));
+        unscheduledTx.setOutputs(List.of(new MoneroOutputWallet().setAmount(BigInteger.valueOf(4)).setAccountIndex(0).setIsSpent(false).setIsFrozen(false).setTx(unscheduledTx)));
+        when(walletService.getTxs()).thenReturn(List.of(scheduledTx, unscheduledTx));
+        when(walletService.getTxs(false)).thenCallRealMethod();
+        OpenOfferManager originalManager = HavenoUtils.openOfferManager;
+        try {
+            OpenOfferManager manager = createOfferManager(mock(P2PService.class), mock(OfferBookService.class), mock(XmrConnectionService.class), walletService);
+            OpenOffer openOffer = new OpenOffer(make(btcUsdOffer), 0, true);
+            manager.getObservableList().setAll(openOffer);
+            assertEquals(BigInteger.valueOf(14), manager.getUnscheduledBalance());
+
+            // a tx which an offer is scheduled on is held in whole
+            openOffer.setScheduledTxHashes(List.of(scheduledTx.getHash()));
+            assertEquals(BigInteger.valueOf(4), manager.getUnscheduledBalance());
+        } finally {
+            HavenoUtils.openOfferManager = originalManager;
+        }
+    }
+
+    @Test
     public void testScheduledTxIsDroppedIfItFails() throws Exception {
         XmrWalletService walletService = mock(XmrWalletService.class);
         User user = mock(User.class);
