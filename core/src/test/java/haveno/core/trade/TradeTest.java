@@ -629,6 +629,39 @@ public class TradeTest {
     }
 
     @Test
+    public void testRefusedMultisigHexDoesNotBlockImportOfOtherPeer() throws Exception {
+        Trade trade = fundedTrade(true);
+        trade.setState(Trade.State.DEPOSIT_TXS_UNLOCKED_IN_BLOCKCHAIN);
+        MoneroWallet wallet = mock(MoneroWallet.class);
+        setField(XmrWalletBase.class, trade, "wallet", wallet);
+        setField(XmrWalletBase.class, trade, "xmrConnectionService", mock(XmrConnectionService.class));
+        trade.getBuyer().setUpdatedMultisigHex("refused");
+        trade.getArbitrator().setUpdatedMultisigHex("valid");
+
+        // the wallet refuses every hex of an import if it cannot authenticate one of them
+        when(wallet.importMultisigHex(any(), anyBoolean())).thenAnswer(invocation -> {
+            if (((List<?>) invocation.getArgument(0)).contains("refused")) throw new MoneroError("Error calling import_multisig: Failed to authenticate ciphertext");
+            return 2;
+        });
+        var doImportMultisigHex = Trade.class.getDeclaredMethod("doImportMultisigHex", boolean.class, Long.class);
+        doImportMultisigHex.setAccessible(true);
+        doImportMultisigHex.invoke(trade, true, null);
+        verify(wallet).importMultisigHex(List.of("valid"), false);
+
+        // the other hex must complete the import of the deposits, whatever an output which no deposit sent still needs
+        when(wallet.isMultisigImportNeeded()).thenReturn(true);
+        doReturn(List.of(output("seller", true), output("buyer", false))).when(wallet).getOutputs();
+        assertTrue(assertThrows(InvocationTargetException.class, () -> doImportMultisigHex.invoke(trade, true, null)).getCause() instanceof MoneroError);
+        doReturn(List.of(output("seller", true), output("buyer", true), output("extra", false))).when(wallet).getOutputs();
+        doImportMultisigHex.invoke(trade, true, null);
+        when(wallet.isMultisigImportNeeded()).thenReturn(false);
+
+        // with no other hex to import, the wallet's error is thrown as before
+        trade.getArbitrator().setUpdatedMultisigHex(null);
+        assertTrue(assertThrows(InvocationTargetException.class, () -> doImportMultisigHex.invoke(trade, true, null)).getCause() instanceof MoneroError);
+    }
+
+    @Test
     public void testTradeInfoReportsDepositAmountsSeparatelyFromUnlock() {
         Res.setup();
         Trade trade = fundedTrade(false);
