@@ -635,6 +635,8 @@ message OfferInfo {
     bool require_signed_taker = 38;
     string custom_payment_method_name = 39;
     string offer_payload_hash = 40; // hex, set for a peer's offer, changes when the offer is edited
+    uint64 account_age_witness_date = 41; // maker's account age starts here, set by the offer calls if the witness is known
+    string account_sign_state = 42; // UNSIGNED, ARBITRATOR, PEER_INITIAL, PEER_SIGNER or BANNED, set with the witness date
 }
 
 message AvailabilityResultWithDescription {

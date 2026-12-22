@@ -74,6 +74,8 @@ public final class OfferInfoBuilder {
     private String city;
     private String customPaymentMethodName;
     private String offerPayloadHash;
+    private long accountAgeWitnessDate;
+    private String accountSignState;
 
     public OfferInfoBuilder withId(String id) {
         this.id = id;
@@ -287,6 +289,16 @@ public final class OfferInfoBuilder {
 
     public OfferInfoBuilder withOfferPayloadHash(String offerPayloadHash) {
         this.offerPayloadHash = offerPayloadHash;
+        return this;
+    }
+
+    public OfferInfoBuilder withAccountAgeWitnessDate(long accountAgeWitnessDate) {
+        this.accountAgeWitnessDate = accountAgeWitnessDate;
+        return this;
+    }
+
+    public OfferInfoBuilder withAccountSignState(String accountSignState) {
+        this.accountSignState = accountSignState;
         return this;
     }
 

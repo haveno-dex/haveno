@@ -19,6 +19,7 @@ package haveno.daemon.grpc;
 
 import com.google.inject.Inject;
 import haveno.common.config.Config;
+import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.api.CoreApi;
 import haveno.core.api.model.OfferInfo;
 import haveno.core.offer.Offer;
@@ -69,11 +70,13 @@ import lombok.extern.slf4j.Slf4j;
 class GrpcOffersService extends OffersImplBase {
 
     private final CoreApi coreApi;
+    private final AccountAgeWitnessService accountAgeWitnessService;
     private final GrpcExceptionHandler exceptionHandler;
 
     @Inject
-    public GrpcOffersService(CoreApi coreApi, GrpcExceptionHandler exceptionHandler) {
+    public GrpcOffersService(CoreApi coreApi, AccountAgeWitnessService accountAgeWitnessService, GrpcExceptionHandler exceptionHandler) {
         this.coreApi = coreApi;
+        this.accountAgeWitnessService = accountAgeWitnessService;
         this.exceptionHandler = exceptionHandler;
     }
 
@@ -83,7 +86,7 @@ class GrpcOffersService extends OffersImplBase {
         try {
             Offer offer = coreApi.getOffer(req.getId());
             var reply = GetOfferReply.newBuilder()
-                    .setOffer(OfferInfo.toOfferInfo(offer).toProtoMessage())
+                    .setOffer(OfferInfo.toOfferInfo(offer, accountAgeWitnessService).toProtoMessage())
                     .build();
             responseObserver.onNext(reply);
             responseObserver.onCompleted();
@@ -98,7 +101,7 @@ class GrpcOffersService extends OffersImplBase {
         try {
             OpenOffer openOffer = coreApi.getMyOffer(req.getId());
             var reply = GetMyOfferReply.newBuilder()
-                    .setOffer(OfferInfo.toMyOfferInfo(openOffer).toProtoMessage())
+                    .setOffer(OfferInfo.toMyOfferInfo(openOffer, accountAgeWitnessService).toProtoMessage())
                     .build();
             responseObserver.onNext(reply);
             responseObserver.onCompleted();
@@ -112,7 +115,7 @@ class GrpcOffersService extends OffersImplBase {
                           StreamObserver<GetOffersReply> responseObserver) {
         try {
             List<OfferInfo> result = coreApi.getOffers(req.getDirection(), req.getCurrencyCode())
-                    .stream().map(OfferInfo::toOfferInfo)
+                    .stream().map(offer -> OfferInfo.toOfferInfo(offer, accountAgeWitnessService))
                     .collect(Collectors.toList());
             var reply = GetOffersReply.newBuilder()
                     .addAllOffers(result.stream()
@@ -132,7 +135,7 @@ class GrpcOffersService extends OffersImplBase {
         try {
             List<OfferInfo> result = new ArrayList<OfferInfo>();
             for (OpenOffer offer : coreApi.getMyOffers(req.getDirection(), req.getCurrencyCode())) {
-                result.add(OfferInfo.toMyOfferInfo(offer));
+                result.add(OfferInfo.toMyOfferInfo(offer, accountAgeWitnessService));
             }
             var reply = GetMyOffersReply.newBuilder()
                     .addAllOffers(result.stream()
@@ -172,7 +175,7 @@ class GrpcOffersService extends OffersImplBase {
                         // This result handling consumer's accept operation will return
                         // the new offer to the gRPC client after async placement is done.
                         OpenOffer openOffer = coreApi.getMyOffer(offer.getId());
-                        OfferInfo offerInfo = OfferInfo.toMyOfferInfo(openOffer);
+                        OfferInfo offerInfo = OfferInfo.toMyOfferInfo(openOffer, accountAgeWitnessService);
                         PostOfferReply reply = PostOfferReply.newBuilder()
                                 .setOffer(offerInfo.toProtoMessage())
                                 .build();
@@ -203,7 +206,7 @@ class GrpcOffersService extends OffersImplBase {
                     req.getExtraInfo(),
                     (offer) -> {
                         OpenOffer openOffer = coreApi.getMyOffer(offer.getId());
-                        OfferInfo offerInfo = OfferInfo.toMyOfferInfo(openOffer);
+                        OfferInfo offerInfo = OfferInfo.toMyOfferInfo(openOffer, accountAgeWitnessService);
                         EditOfferReply reply = EditOfferReply.newBuilder()
                                 .setOffer(offerInfo.toProtoMessage())
                                 .build();
