@@ -19,6 +19,7 @@ public class XmrBalanceInfo implements Payload {
     private final long pendingBalance;
     private final long reservedOfferBalance;
     private final long reservedTradeBalance;
+    private final long unscheduledBalance;
     private final long reservedBalance;
 
     public XmrBalanceInfo(long balance,
@@ -26,12 +27,26 @@ public class XmrBalanceInfo implements Payload {
                           long pendingBalance,
                           long reservedOfferBalance,
                           long reservedTradeBalance) {
+        this(balance, unlockedBalance, pendingBalance, reservedOfferBalance, reservedTradeBalance, 0);
+    }
+
+    private XmrBalanceInfo(long balance,
+                           long unlockedBalance,
+                           long pendingBalance,
+                           long reservedOfferBalance,
+                           long reservedTradeBalance,
+                           long unscheduledBalance) {
         this.balance = balance;
         this.availableBalance = unlockedBalance;
         this.pendingBalance = pendingBalance;
         this.reservedOfferBalance = reservedOfferBalance;
         this.reservedTradeBalance = reservedTradeBalance;
+        this.unscheduledBalance = unscheduledBalance;
         this.reservedBalance = reservedOfferBalance + reservedTradeBalance;
+    }
+
+    public XmrBalanceInfo withUnscheduledBalance(BigInteger unscheduledBalance) {
+        return new XmrBalanceInfo(balance, availableBalance, pendingBalance, reservedOfferBalance, reservedTradeBalance, unscheduledBalance.longValue());
     }
 
     @VisibleForTesting
@@ -67,6 +82,10 @@ public class XmrBalanceInfo implements Payload {
         return BigInteger.valueOf(reservedTradeBalance);
     }
 
+    public BigInteger getUnscheduledBalance() {
+        return BigInteger.valueOf(unscheduledBalance);
+    }
+
     public BigInteger getReservedBalance() {
         return BigInteger.valueOf(reservedBalance);
     }
@@ -83,6 +102,7 @@ public class XmrBalanceInfo implements Payload {
                 .setPendingBalance(pendingBalance)
                 .setReservedOfferBalance(reservedOfferBalance)
                 .setReservedTradeBalance(reservedTradeBalance)
+                .setUnscheduledBalance(unscheduledBalance)
                 .build();
     }
 
@@ -91,7 +111,8 @@ public class XmrBalanceInfo implements Payload {
                 proto.getAvailableBalance(),
                 proto.getPendingBalance(),
                 proto.getReservedOfferBalance(),
-                proto.getReservedTradeBalance());
+                proto.getReservedTradeBalance(),
+                proto.getUnscheduledBalance());
     }
 
     @Override

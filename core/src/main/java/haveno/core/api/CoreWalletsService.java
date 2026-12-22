@@ -503,7 +503,9 @@ class CoreWalletsService {
         verifyWalletsAreAvailable();
         verifyEncryptedWalletIsUnlocked();
         if (balances.getAvailableBalance() == null) throw new IllegalStateException("Balances are not yet available");
-        return balances.getBalances();
+
+        // read unscheduled balance per call because scheduling an offer notifies no balance update
+        return balances.getBalances().withUnscheduledBalance(openOfferManager.getUnscheduledBalance());
     }
 
     // Returns a Coin for the transfer amount string, or a RuntimeException if invalid.
