@@ -207,7 +207,7 @@ Alternatively, [configure an external Tor](external-tor-usage.md) with
 flag because its network settings are independent of encrypted preferences.
 
 > [!note]
-> * Arbitrators must use a local Monero node with unrestricted RPC in order to submit and flush transactions from the pool.
+> * Arbitrators must use a local Monero node with unrestricted RPC in order to submit and flush transactions from the pool. Do not mine on this node or let traders connect to it.
 > * Arbitrators should remain online as much as possible in order to balance trades and avoid clients spending time trying to contact offline arbitrators. A VPS or dedicated machine running 24/7 is highly recommended.
 > * Remember that for the network to run correctly and people to be able to open and accept trades, at least one arbitrator must be registered on the network.
 > * IMPORTANT: Do not reuse keypairs on multiple arbitrator instances.
