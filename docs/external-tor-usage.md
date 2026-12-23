@@ -246,7 +246,7 @@ Users are encouraged to experiment with options before use to determine which op
 
   The key file of the Onion Service at `--hiddenServiceAddress`: the `hs_ed25519_secret_key` file in its `HiddenServiceDir`, readable by the user who runs Haveno
 
-  Required with `--hiddenServiceAddress`. Haveno proves its Onion Address to the peers it connects to with this key, and peers refuse a node which does not prove its address. When `tor` runs on another machine, copy the file to the machine which runs Haveno
+  Required with `--hiddenServiceAddress`. Haveno proves its Onion Address to the peers it connects to with this key, and peers refuse a node which does not prove its address. If only `tor` can read the file, or `tor` runs on another machine, copy it first, for example on Linux: `sudo install -o $USER -m 600 /var/lib/tor/haveno/hs_ed25519_secret_key $HOME/haveno_service_key`
 
 * Expected Input Format:
 
@@ -483,10 +483,10 @@ $ /opt/haveno/bin/Haveno --torControlPort='9051' --torControlCookieFile='/var/ru
 
 ### Static Onion Assignment via `--hiddenServiceAddress`
 ```shell
-$ /opt/haveno/bin/Haveno --socks5ProxyXmrAddress='127.0.0.1:9050' --useTorForXmr='on' --hiddenServiceAddress='2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion' --hiddenServiceKeyFile='/var/lib/tor/haveno/hs_ed25519_secret_key'
+$ /opt/haveno/bin/Haveno --socks5ProxyXmrAddress='127.0.0.1:9050' --useTorForXmr='on' --hiddenServiceAddress='2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion' --hiddenServiceKeyFile="$HOME/haveno_service_key"
 ```
 
 With `--torControlPort`, Haveno looks up the SOCKS port from `tor` and waits for its bootstrap as in dynamic onion mode:
 ```shell
-$ /opt/haveno/bin/Haveno --hiddenServiceAddress='2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion' --hiddenServiceKeyFile='/var/lib/tor/haveno/hs_ed25519_secret_key' --torControlPort='9051' --torControlCookieFile='/var/run/tor/control.authcookie' --torControlUseSafeCookieAuth --useTorForXmr='on'
+$ /opt/haveno/bin/Haveno --hiddenServiceAddress='2gzyxa5ihm7nsggfxnu52rck2vv4rvmdlkiu3zzui5du4xyclen53wid.onion' --hiddenServiceKeyFile="$HOME/haveno_service_key" --torControlPort='9051' --torControlCookieFile='/var/run/tor/control.authcookie' --torControlUseSafeCookieAuth --useTorForXmr='on'
 ```

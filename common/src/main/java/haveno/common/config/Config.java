@@ -333,12 +333,13 @@ public class Config {
                         .ofType(String.class)
                         .defaultsTo("");
 
+        // readable is checked first because a key which only tor can reach would be reported as missing
         ArgumentAcceptingOptionSpec<Path> hiddenServiceKeyFileOpt =
                 parser.accepts(HIDDEN_SERVICE_KEY_FILE, "The key file of the onion service at --" + HIDDEN_SERVICE_ADDRESS +
                         " (hs_ed25519_secret_key in its HiddenServiceDir), with which the node proves its onion address to peers")
                         .withRequiredArg()
                         .describedAs("File")
-                        .withValuesConvertedBy(new PathConverter(PathProperties.FILE_EXISTING, PathProperties.READABLE));
+                        .withValuesConvertedBy(new PathConverter(PathProperties.READABLE, PathProperties.FILE_EXISTING));
 
         ArgumentAcceptingOptionSpec<Integer> walletRpcBindPortOpt =
                 parser.accepts(WALLET_RPC_BIND_PORT, "Port to bind the wallet RPC on")
