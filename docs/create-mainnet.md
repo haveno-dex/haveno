@@ -17,7 +17,7 @@ make clean && make
 
 In a new terminal window, run `make monerod` to start and sync a Monero node on mainnet.
 
-Arbitrators require a local, unrestricted Monero node for performance and functionality.
+Arbitrators require a local, unrestricted Monero node for performance and functionality. Do not mine on this node or let traders connect to it.
 
 ## Start and register seed nodes
 
