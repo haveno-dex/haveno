@@ -12,10 +12,7 @@ Haveno networks are operated by independent parties who build and distribute the
 
 Please do **not** report vulnerabilities in public issues, pull requests, or chat rooms.
 
-Report privately using one of the following:
-
-- GitHub's [private vulnerability reporting](https://github.com/haveno-dex/haveno/security/advisories/new) on this repository.
-- Send a direct message to @woodser:monero.social on Matrix.
+Report privately using GitHub's [private vulnerability reporting](https://github.com/haveno-dex/haveno/security/advisories/new) on this repository.
 
 Please include:
 
