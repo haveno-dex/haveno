@@ -158,6 +158,89 @@ public class PeerManagerTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testSeedPullUsesOnlyTheSelectedOutboundConnection(boolean connected) {
+        try (DataRequestFixture fixture = new DataRequestFixture()) {
+            NodeAddress address = new NodeAddress("seed1:1002");
+            Connection inbound = mock(InboundConnection.class);
+            Connection seed = mock(OutboundConnection.class);
+            Connection other = mock(OutboundConnection.class);
+            Connection stopped = mock(OutboundConnection.class);
+            when(stopped.isStopped()).thenReturn(true);
+            when(fixture.peerManager.isSeedNode(stopped)).thenReturn(true);
+            when(inbound.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
+            when(seed.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
+            when(fixture.peerManager.isSeedNode(inbound)).thenReturn(true);
+            when(fixture.peerManager.isSeedNode(seed)).thenReturn(true);
+            when(fixture.networkNode.getConfirmedConnections()).thenReturn(Set.of(inbound, other, connected ? seed : stopped));
+            when(fixture.peerManager.isPeerUnavailable(new NodeAddress("seed2:1003"))).thenReturn(true);
+            SettableFuture<Connection> dial = SettableFuture.create();
+            when(fixture.networkNode.openTemporaryConnection(eq(address), any(), any())).thenReturn(dial);
+            when(fixture.networkNode.sendMessage(eq(seed), any(PreliminaryGetDataRequest.class))).thenReturn(SettableFuture.create());
+
+            assertTrue(fixture.manager.requestDataFromSeed());
+            MessageListener handler;
+            if (connected) {
+                verify(fixture.networkNode, never()).openTemporaryConnection(any(), any(), any());
+                handler = fixture.messageListeners.get(fixture.messageListeners.size() - 1);
+            } else {
+                ArgumentCaptor<MessageListener> listener = ArgumentCaptor.forClass(MessageListener.class);
+                verify(fixture.networkNode).openTemporaryConnection(eq(address), listener.capture(), any());
+                handler = listener.getValue();
+                dial.set(seed);
+            }
+            ArgumentCaptor<PreliminaryGetDataRequest> request = ArgumentCaptor.forClass(PreliminaryGetDataRequest.class);
+            verify(fixture.networkNode).sendMessage(eq(seed), request.capture());
+            assertTrue(fixture.requests.isEmpty()); // no send by address
+
+            GetDataResponse response = new GetDataResponse(Set.of(), Set.of(), request.getValue().getNonce(), false, true);
+            handler.onMessage(response, inbound);
+            verify(fixture.storage, never()).processGetDataResponse(any(), any());
+            handler.onMessage(response, seed);
+            verify(fixture.storage).processGetDataResponse(response, address);
+            verify(seed, times(connected ? 0 : 1)).shutDown(any());
+            assertFalse(fixture.messageListeners.contains(handler));
+            assertFalse(fixture.isRetryPending());
+            verifyNoInteractions(fixture.listener);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    public void testSeedPullTimeoutClosesOnlyItsTemporaryConnection(boolean dialPending) {
+        try (DataRequestFixture fixture = new DataRequestFixture()) {
+            Connection seed = mock(OutboundConnection.class);
+            SettableFuture<Connection> dial = SettableFuture.create();
+            when(fixture.networkNode.openTemporaryConnection(any(), any(), any())).thenReturn(dial);
+            when(fixture.networkNode.sendMessage(eq(seed), any(PreliminaryGetDataRequest.class))).thenReturn(SettableFuture.create());
+            assertTrue(fixture.manager.requestDataFromSeed());
+            if (!dialPending) dial.set(seed);
+            fixture.runAfter(240_000);
+            if (dialPending) dial.set(seed);
+            verify(fixture.networkNode, times(dialPending ? 0 : 1)).sendMessage(eq(seed), any(PreliminaryGetDataRequest.class));
+            verify(seed).shutDown(any());
+            verify(fixture.networkNode).openTemporaryConnection(any(), any(), any());
+            assertFalse(fixture.isRetryPending());
+        }
+    }
+
+    @Test
+    public void testSeedPullWaitsForAnEligibleSeedAndForSync() {
+        try (DataRequestFixture fixture = new DataRequestFixture()) {
+            fixture.start();
+            assertFalse(fixture.manager.requestDataFromSeed());
+            fixture.completePreliminaryData();
+            when(fixture.peerManager.isSelf(new NodeAddress("seed1:1002"))).thenReturn(true);
+            Connection banned = mock(OutboundConnection.class);
+            when(banned.getPeersNodeAddressOptional()).thenReturn(Optional.of(new NodeAddress("seed2:1003")));
+            when(fixture.peerManager.isPeerBanned(CloseConnectionReason.PEER_BANNED, banned)).thenReturn(true);
+            fixture.manager.onDisconnect(CloseConnectionReason.PEER_BANNED, banned);
+            assertFalse(fixture.manager.requestDataFromSeed());
+            verify(fixture.networkNode, never()).openTemporaryConnection(any(), any(), any());
+        }
+    }
+
     @Test
     public void testTargetedDataRequestsAreDeduplicatedAndReleased() {
         try (DataRequestFixture fixture = new DataRequestFixture()) {
@@ -1171,6 +1254,7 @@ public class PeerManagerTest {
     private static class DataRequestFixture implements AutoCloseable {
         private final NetworkNode networkNode = mock(NetworkNode.class);
         private final PeerManager peerManager = mock(PeerManager.class);
+        private final P2PDataStorage storage = mock(P2PDataStorage.class);
         private final RequestDataManager.Listener listener = mock(RequestDataManager.Listener.class);
         private final List<MessageListener> messageListeners = new ArrayList<>();
         private final List<NodeAddress> peers = new ArrayList<>();
@@ -1198,7 +1282,6 @@ public class PeerManagerTest {
             SeedNodeRepository seeds = mock(SeedNodeRepository.class);
             when(seeds.getSeedNodeAddresses()).thenReturn(Set.of(new NodeAddress("seed1:1002"), new NodeAddress("seed2:1003")));
             when(peerManager.isSeedNode(any(NodeAddress.class))).thenReturn(true);
-            P2PDataStorage storage = mock(P2PDataStorage.class);
             when(storage.buildPreliminaryGetDataRequest(anyInt())).thenAnswer(invocation ->
                     new PreliminaryGetDataRequest(invocation.getArgument(0), Set.of()));
             when(storage.buildGetUpdatedDataRequest(any(NodeAddress.class), anyInt())).thenAnswer(invocation ->

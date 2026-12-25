@@ -133,6 +133,26 @@ public abstract class NetworkNode implements MessageListener {
     // when the events happen.
     public abstract void start(@Nullable SetupListener setupListener);
 
+    // Keep short-lived anonymous requests out of the peer pool. The caller closes the connection.
+    public ListenableFuture<Connection> openTemporaryConnection(NodeAddress address,
+            MessageListener messageListener, ConnectionListener connectionListener) {
+        try {
+            return connectionExecutor.submit(() -> {
+                if (isShutDownStarted || (banFilter != null && banFilter.isPeerBanned(address)))
+                    throw new IOException("Cannot connect to " + address);
+                Socket socket = checkNotNull(createSocket(address));
+                try {
+                    return new OutboundConnection(socket, messageListener, connectionListener, address, networkProtoResolver, banFilter);
+                } catch (Exception e) {
+                    socket.close();
+                    throw e;
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            return Futures.immediateFailedFuture(e);
+        }
+    }
+
     public SettableFuture<Connection> sendMessage(@NotNull NodeAddress peersNodeAddress,
             NetworkEnvelope networkEnvelope) {
         return sendMessage(peersNodeAddress, networkEnvelope, null);

@@ -639,6 +639,10 @@ public class P2PService implements SetupListener, MessageListener, ConnectionLis
         if (isBootstrapped()) requestDataManager.requestUpdateDataFrom(nodeAddress);
     }
 
+    public boolean requestDataFromSeed() {
+        return isBootstrapped() && !isShutDownStarted && requestDataManager.requestDataFromSeed();
+    }
+
     public NetworkNode getNetworkNode() {
         return networkNode;
     }

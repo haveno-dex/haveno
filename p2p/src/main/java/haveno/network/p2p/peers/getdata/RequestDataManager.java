@@ -30,6 +30,7 @@ import haveno.network.p2p.network.Connection;
 import haveno.network.p2p.network.ConnectionListener;
 import haveno.network.p2p.network.MessageListener;
 import haveno.network.p2p.network.NetworkNode;
+import haveno.network.p2p.network.OutboundConnection;
 import haveno.network.p2p.peers.PeerManager;
 import haveno.network.p2p.peers.getdata.messages.GetDataRequest;
 import haveno.network.p2p.peers.peerexchange.Peer;
@@ -207,13 +208,46 @@ public class RequestDataManager implements MessageListener, ConnectionListener, 
         }
     }
 
+    // Only outbound connections bind the seed address to the peer we dialed.
+    public boolean requestDataFromSeed() {
+        List<Connection> seeds = networkNode.getConfirmedConnections().stream()
+                .filter(connection -> connection instanceof OutboundConnection && !connection.isStopped())
+                .filter(peerManager::isSeedNode)
+                .collect(Collectors.toList());
+        Connection seed = null;
+        NodeAddress address;
+        if (seeds.isEmpty()) {
+            // let an active sync finish before opening a connection for a single request
+            if (!handlerMap.isEmpty()) return false;
+            List<NodeAddress> candidates = getFilteredList(new ArrayList<>(seedNodeAddresses), Collections.emptyList());
+            if (candidates.isEmpty()) return false;
+            Collections.shuffle(candidates);
+            address = candidates.get(0);
+        } else {
+            Collections.shuffle(seeds);
+            seed = seeds.get(0);
+            address = seed.getPeersNodeAddressOptional().get();
+        }
+
+        RequestDataHandler handler = createTargetedHandler(address);
+        if (handler == null) return false;
+        handler.requestDataFromSeed(address, seed);
+        return true;
+    }
+
     // Requests data missing from our store from one peer outside the seed node sync cycle, e.g. a seed pulling payloads
     // held only by an arbitrator. A truncated response is not repeated since later requests exclude what was received.
     public void requestUpdateDataFrom(NodeAddress nodeAddress) {
-        if (stopped || handlerMap.containsKey(nodeAddress) || nodeAddress.equals(networkNode.getNodeAddress())) return;
+        RequestDataHandler handler = createTargetedHandler(nodeAddress);
+        if (handler != null) handler.requestData(nodeAddress, true);
+    }
+
+    @Nullable
+    private RequestDataHandler createTargetedHandler(NodeAddress nodeAddress) {
+        if (stopped || handlerMap.containsKey(nodeAddress) || nodeAddress.equals(networkNode.getNodeAddress())) return null;
         RequestDataHandler existingHandler = targetedHandlerMap.get(nodeAddress);
         if (existingHandler != null) {
-            if (!existingHandler.isStale()) return;
+            if (!existingHandler.isStale()) return null;
             log.warn("We found a stale targeted data request to peer {}. We stop it and request again.", nodeAddress.getFullAddress());
             existingHandler.cancel();
             targetedHandlerMap.remove(nodeAddress, existingHandler);
@@ -233,9 +267,7 @@ public class RequestDataManager implements MessageListener, ConnectionListener, 
                     }
                 });
         targetedHandlerMap.put(nodeAddress, requestDataHandler);
-        // a preliminary request advertises our capabilities, which a fresh connection needs before the peer transmits
-        // capability requiring payloads such as trade statistics
-        requestDataHandler.requestData(nodeAddress, true);
+        return requestDataHandler;
     }
 
     public void requestUpdateData() {
