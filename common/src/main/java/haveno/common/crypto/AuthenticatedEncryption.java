@@ -90,6 +90,11 @@ public final class AuthenticatedEncryption {
         }
     }
 
+    /** Reads an envelope, or the hmac protected format of earlier versions. */
+    public static byte[] decryptOrLegacy(byte[] encrypted, SecretKey key, String context) throws CryptoException {
+        return isEnvelope(encrypted) ? decrypt(encrypted, key, context) : Encryption.decryptPayloadWithHmac(encrypted, key);
+    }
+
     /** One-pass, bounded-memory encryption; does not close the caller's output. */
     public static void encryptToStream(Encryption.PayloadWriter writer, SecretKey key, String context,
                                        OutputStream out) throws CryptoException {

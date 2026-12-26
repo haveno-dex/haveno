@@ -60,10 +60,10 @@ public class EncryptionTest {
         KeyRing ring = new KeyRing(storage, null, true);
         byte[] signature = Files.readAllBytes(keyDir.resolve("sig.key"));
         byte[] encryption = Files.readAllBytes(keyDir.resolve("enc.key"));
-        byte[] original = Files.readAllBytes(keyDir.resolve("sym.p12"));
+        byte[] original = Files.readAllBytes(keyDir.resolve("sym.key"));
 
         byte[] replacement = storage.preparePasswordChange(null, "new-password");
-        assertArrayEquals(original, Files.readAllBytes(keyDir.resolve("sym.p12")));
+        assertArrayEquals(original, Files.readAllBytes(keyDir.resolve("sym.key")));
         storage.commitPasswordChange(replacement);
         assertArrayEquals(signature, Files.readAllBytes(keyDir.resolve("sig.key")));
         assertArrayEquals(encryption, Files.readAllBytes(keyDir.resolve("enc.key")));
@@ -78,10 +78,10 @@ public class EncryptionTest {
     public void testInvalidPasswordLeavesKeystoreUntouched() throws Exception {
         KeyStorage storage = new KeyStorage(keyDir.toFile());
         new KeyRing(storage, "old-password", true);
-        byte[] original = Files.readAllBytes(keyDir.resolve("sym.p12"));
+        byte[] original = Files.readAllBytes(keyDir.resolve("sym.key"));
         assertThrows(IllegalArgumentException.class, () -> storage.preparePasswordChange("old-password", "password-\u00e9"));
         assertThrows(IllegalStateException.class, () -> storage.preparePasswordChange("incorrect", "new-password"));
-        assertArrayEquals(original, Files.readAllBytes(keyDir.resolve("sym.p12")));
+        assertArrayEquals(original, Files.readAllBytes(keyDir.resolve("sym.key")));
         assertTrue(new KeyRing(storage, "old-password", false).isUnlocked());
     }
 
@@ -90,7 +90,7 @@ public class EncryptionTest {
         KeyStorage storage = new KeyStorage(keyDir.toFile());
         new KeyRing(storage, null, true);
         byte[] signature = Files.readAllBytes(keyDir.resolve("sig.key"));
-        Files.delete(keyDir.resolve("sym.p12"));
+        Files.delete(keyDir.resolve("sym.key"));
         assertThrows(IllegalStateException.class, () -> new KeyRing(storage, null, true));
         assertArrayEquals(signature, Files.readAllBytes(keyDir.resolve("sig.key")));
     }
@@ -99,14 +99,14 @@ public class EncryptionTest {
     public void testRecoveryReplacesOnlySupersededBackupsOfTheSameMasterKey() throws Exception {
         KeyStorage storage = new KeyStorage(keyDir.toFile());
         KeyRing ring = new KeyRing(storage, null, true);
-        Path backups = Files.createDirectories(keyDir.resolve("backup/backups_sym_p12"));
-        Path old = backups.resolve("old_sym.p12");
-        Files.copy(keyDir.resolve("sym.p12"), old);
+        Path backups = Files.createDirectories(keyDir.resolve("backup/backups_sym_key"));
+        Path old = backups.resolve("old_sym.key");
+        Files.copy(keyDir.resolve("sym.key"), old);
         Path foreignDir = Files.createDirectory(keyDir.resolve("foreign"));
         KeyStorage foreign = new KeyStorage(foreignDir.toFile());
         new KeyRing(foreign, null, true);
-        Path foreignBackup = backups.resolve("password-change_sym.p12");
-        Files.copy(foreignDir.resolve("sym.p12"), foreignBackup);
+        Path foreignBackup = backups.resolve("password-change_sym.key");
+        Files.copy(foreignDir.resolve("sym.key"), foreignBackup);
         byte[] foreignBytes = Files.readAllBytes(foreignBackup);
         storage.commitPasswordChange(storage.preparePasswordChange(null, "old-password"));
         storage.commitPasswordChange(storage.preparePasswordChange("old-password", "new-password"));
@@ -126,14 +126,14 @@ public class EncryptionTest {
         Files.write(abandoned, storage.preparePasswordChange("current-password", null));
         Path foreignDir = Files.createDirectory(keyDir.resolve("foreign"));
         new KeyRing(new KeyStorage(foreignDir.toFile()), null, true);
-        Path foreign = keyDir.resolve(".sym.p12.haveno-write-foreign.tmp");
-        Files.copy(foreignDir.resolve("sym.p12"), foreign);
+        Path foreign = keyDir.resolve(".sym.key.haveno-write-foreign.tmp");
+        Files.copy(foreignDir.resolve("sym.key"), foreign);
         byte[] foreignBytes = Files.readAllBytes(foreign);
         Path unreadable = keyDir.resolve(".haveno-write-truncated.tmp");
         byte[] complete = storage.preparePasswordChange("current-password", null);
         byte[] truncated = Arrays.copyOf(complete, complete.length - 1);
         Files.write(unreadable, truncated);
-        Path backupTemp = keyDir.resolve("backup/backups_sym_p12/.old_sym.p12.haveno-write-truncated.tmp");
+        Path backupTemp = keyDir.resolve("backup/backups_sym_key/.old_sym.key.haveno-write-truncated.tmp");
         Files.write(backupTemp, truncated);
 
         KeyRing reopened = new KeyRing(storage, "current-password", false);
@@ -146,6 +146,7 @@ public class EncryptionTest {
         assertRetainedKeyCopy(storage, "current-password", foreign.getFileName().toString(), foreignBytes);
         assertRetainedKeyCopy(storage, "current-password", unreadable.getFileName().toString(), truncated);
         assertRetainedKeyCopy(storage, "current-password", backupTemp.getFileName().toString(), truncated);
+        assertFalse(FileUtil.getBackupFiles(keyDir.toFile(), "sig.key").isEmpty()); // the cleanup ran to its end
 
         Path retained = keyDir.resolve("backup/retained_sym_p12");
         long count;
@@ -170,10 +171,10 @@ public class EncryptionTest {
         KeyRing original = new KeyRing(storage, "old-password", true);
         Path temp = keyDir.resolve(".haveno-write-replacement.tmp");
         Files.write(temp, storage.preparePasswordChange("old-password", "new-password"));
-        Files.delete(keyDir.resolve("sym.p12"));
+        Files.delete(keyDir.resolve("sym.key"));
         storage.recoverAccountKey("new-password", Arrays.asList("new-password", "old-password", null));
         assertEquals(original.getSymmetricKey(), new KeyRing(storage, "new-password", false).getSymmetricKey());
-        Files.write(keyDir.resolve("sym.p12"), new byte[] {0, 1, 2});
+        Files.write(keyDir.resolve("sym.key"), new byte[] {0, 1, 2});
         storage.recoverAccountKey("old-password", Arrays.asList("old-password", "new-password", null));
         assertEquals(original.getSymmetricKey(), new KeyRing(storage, "old-password", false).getSymmetricKey());
         assertThrows(IncorrectPasswordException.class, () -> storage.recoverAccountKey("wrong-password", List.of("old-password")));
@@ -186,7 +187,7 @@ public class EncryptionTest {
         for (int i = 0; i < 24; i++) {
             ring.lockKeys();
             assertTrue(ring.unlockKeys("current-password", false));
-            assertTrue(FileUtil.getBackupFiles(keyDir.toFile(), "sym.p12").size() <= 20);
+            assertTrue(FileUtil.getBackupFiles(keyDir.toFile(), "sym.key").size() <= 20);
         }
     }
 
@@ -200,19 +201,19 @@ public class EncryptionTest {
             if (foreign) {
                 Path other = Files.createDirectory(keys.resolve("other"));
                 new KeyRing(new KeyStorage(other.toFile()), "known-password", true);
-                invalid = Files.readAllBytes(other.resolve("sym.p12"));
+                invalid = Files.readAllBytes(other.resolve("sym.key"));
             }
-            Path backups = Files.createDirectories(keys.resolve("backup/backups_sym_p12"));
-            Path readable = backups.resolve("0000_sym.p12");
-            Files.copy(keys.resolve("sym.p12"), readable);
-            for (int i = 1; i < 20; i++) Files.write(backups.resolve(String.format("%04d_sym.p12", i)), invalid);
-            Files.write(keys.resolve("sym.p12"), invalid);
+            Path backups = Files.createDirectories(keys.resolve("backup/backups_sym_key"));
+            Path readable = backups.resolve("0000_sym.key");
+            Files.copy(keys.resolve("sym.key"), readable);
+            for (int i = 1; i < 20; i++) Files.write(backups.resolve(String.format("%04d_sym.key", i)), invalid);
+            Files.write(keys.resolve("sym.key"), invalid);
             assertThrows(Exception.class, () -> new KeyRing(storage, "known-password", false));
             assertTrue(Files.exists(readable));
             storage.recoverAccountKey("known-password", List.of("known-password"));
             assertEquals(original.getSymmetricKey(), new KeyRing(storage, "known-password", false).getSymmetricKey());
-            assertFalse(Files.exists(backups.resolve("0001_sym.p12")));
-            assertRetainedKeyCopy(storage, "known-password", "0001_sym.p12", invalid);
+            assertFalse(Files.exists(backups.resolve("0001_sym.key")));
+            assertRetainedKeyCopy(storage, "known-password", "0001_sym.key", invalid);
         }
     }
 
@@ -242,7 +243,7 @@ public class EncryptionTest {
         KeyStorage storage = new KeyStorage(keyDir.toFile());
         new KeyRing(storage, null, true);
         storage.commitPasswordChange(storage.preparePasswordChange(null, "new-password"));
-        var oldCopies = FileUtil.getBackupFiles(keyDir.toFile(), "sym.p12");
+        var oldCopies = FileUtil.getBackupFiles(keyDir.toFile(), "sym.key");
         assertFalse(oldCopies.isEmpty());
         assertTrue(new KeyRing(storage, "new-password", false).isUnlocked());
         for (var copy : oldCopies) assertFalse(copy.exists());
@@ -254,11 +255,11 @@ public class EncryptionTest {
         new KeyRing(storage, "old-password", true);
         Path foreignDir = Files.createDirectory(keyDir.resolve("foreign"));
         new KeyRing(new KeyStorage(foreignDir.toFile()), null, true);
-        Files.copy(foreignDir.resolve("sym.p12"), keyDir.resolve(".haveno-write-foreign.tmp"));
+        Files.copy(foreignDir.resolve("sym.key"), keyDir.resolve(".haveno-write-foreign.tmp"));
         byte[] damaged = {0, 1, 2};
-        Files.write(keyDir.resolve("sym.p12"), damaged);
+        Files.write(keyDir.resolve("sym.key"), damaged);
         assertThrows(IOException.class, () -> storage.recoverAccountKey("new-password", Arrays.asList("new-password", null)));
-        assertArrayEquals(damaged, Files.readAllBytes(keyDir.resolve("sym.p12")));
+        assertArrayEquals(damaged, Files.readAllBytes(keyDir.resolve("sym.key")));
     }
 
     private void assertRetainedKeyCopy(KeyStorage storage, String password, String name, byte[] expected) throws Exception {
@@ -299,7 +300,7 @@ public class EncryptionTest {
         KeyRing keys = new KeyRing(storage, null, true);
         assertTrue(keys.isUnlocked());
 
-        storage.saveKeyRing(keys, null, "password");
+        storage.saveKeyRing(keys, "password");
         assertThrows(IncorrectPasswordException.class,
                 () -> storage.loadSecretKey(KeyStorage.KeyEntry.SYM_ENCRYPTION, "wrong"));
         KeyRing loaded = new KeyRing(storage, "password", false);
@@ -309,7 +310,7 @@ public class EncryptionTest {
         assertArrayEquals(keys.getEncryptionKeyPair().getPrivate().getEncoded(), loaded.getEncryptionKeyPair().getPrivate().getEncoded());
 
         FileUtil.deleteDirectory(dir.toFile());
-        storage.saveKeyRing(keys, null, null);
+        storage.saveKeyRing(keys, null);
         assertTrue(new KeyRing(storage, null, false).isUnlocked());
         if (Files.getFileStore(dir).supportsFileAttributeView(PosixFileAttributeView.class)) {
             assertEquals(PosixFilePermissions.fromString("rwx------"), Files.getPosixFilePermissions(dir));

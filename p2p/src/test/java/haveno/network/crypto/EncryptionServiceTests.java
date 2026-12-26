@@ -20,9 +20,13 @@ package haveno.network.crypto;
 import com.google.protobuf.ByteString;
 import haveno.common.app.Version;
 import haveno.common.util.Utilities;
+import haveno.common.crypto.AuthenticatedEncryption;
 import haveno.common.crypto.CryptoException;
+import haveno.common.crypto.Encryption;
+import haveno.common.crypto.Hash;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.KeyStorage;
+import haveno.common.crypto.Sig;
 import haveno.common.file.FileUtil;
 import haveno.common.proto.ProtobufferException;
 import haveno.common.proto.ProtobufferRuntimeException;
@@ -55,16 +59,20 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import javax.crypto.SecretKey;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.slf4j.Logger;
@@ -126,6 +134,43 @@ public class EncryptionServiceTests {
         } finally {
             persistence.shutdown();
         }
+    }
+
+    @Test
+    public void messagesOfBothFormatsDecryptAndOutgoingUsesConfiguredVersion() throws Exception {
+        AckMessage ack = new AckMessage(new NodeAddress("peer:9999"), AckMessageSourceType.TRADE_MESSAGE, "message", "uid", "trade", true, null);
+        NetworkProtoResolver resolver = mock(NetworkProtoResolver.class);
+        when(resolver.fromProto(any(protobuf.NetworkEnvelope.class))).thenAnswer(invocation -> {
+            protobuf.NetworkEnvelope proto = invocation.getArgument(0);
+            return AckMessage.fromProto(proto.getAckMessage(), proto.getMessageVersion());
+        });
+        EncryptionService encryption = new EncryptionService(keyRing, resolver);
+
+        SealedAndSigned outgoing = encryption.encryptAndSign(keyRing.getPubKeyRing(), ack);
+        assertEquals(Version.NETWORK_ENCRYPTION_VERSION == 2, AuthenticatedEncryption.isEnvelope(outgoing.getEncryptedPayloadWithHmac()));
+        assertEquals(ack, encryption.decryptAndVerify(outgoing).getNetworkEnvelope());
+
+        // both formats are read, whichever is sent
+        SecretKey secretKey = Encryption.generateSecretKey(256);
+        byte[] bytes = ack.toProtoNetworkEnvelope().toByteArray();
+        assertEquals(ack, encryption.decryptAndVerify(seal(Encryption.encryptPayloadWithHmac(bytes, secretKey), secretKey)).getNetworkEnvelope());
+        byte[] envelope = AuthenticatedEncryption.encrypt(bytes, secretKey, "p2p-message");
+        assertEquals(ack, encryption.decryptAndVerify(seal(envelope, secretKey)).getNetworkEnvelope());
+
+        // a signed envelope which fails authentication is never read as the earlier format
+        clearInvocations(resolver);
+        byte[] damaged = envelope.clone();
+        damaged[damaged.length - 1] ^= 1;
+        byte[] otherPurpose = AuthenticatedEncryption.encrypt(bytes, secretKey, "payment-account");
+        for (byte[] invalid : List.of(damaged, otherPurpose, java.util.Arrays.copyOf(envelope, 8))) {
+            assertThrows(CryptoException.class, () -> encryption.decryptAndVerify(seal(invalid, secretKey)));
+        }
+        verifyNoInteractions(resolver);
+    }
+
+    private SealedAndSigned seal(byte[] encryptedPayload, SecretKey secretKey) throws CryptoException {
+        return new SealedAndSigned(Encryption.encryptSecretKey(secretKey, keyRing.getPubKeyRing().getEncryptionPubKey()), encryptedPayload,
+                Sig.sign(keyRing.getSignatureKeyPair().getPrivate(), Hash.getSha256Hash(encryptedPayload)), keyRing.getSignatureKeyPair().getPublic());
     }
 
     @Test

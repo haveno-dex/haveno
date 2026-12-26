@@ -87,15 +87,15 @@ public class PasswordRecoveryTest extends AbstractAccountTest {
         Path connectionFile = network.resolve("db/EncryptedConnectionList");
         byte[] encrypted = haveno.common.crypto.Encryption.encryptPayloadWithHmac(list.toProtoMessage().toByteArray(), ring.getSymmetricKey());
         Files.write(connectionFile, encrypted);
-        byte[] wrapper = Files.readAllBytes(network.resolve("keys/sym.p12"));
+        byte[] wrapper = Files.readAllBytes(network.resolve("keys/sym.key"));
 
         assertThrows(IncorrectPasswordException.class, () -> RecoverPassword.recover(network, "wrong-password", "wrong-password", List.of("attempted-password"), null));
         assertThrows(IllegalStateException.class, () -> RecoverPassword.recover(network, null, null, List.of("wrong-password"), null));
         assertArrayEquals(encrypted, Files.readAllBytes(connectionFile));
-        assertArrayEquals(wrapper, Files.readAllBytes(network.resolve("keys/sym.p12")));
+        assertArrayEquals(wrapper, Files.readAllBytes(network.resolve("keys/sym.key")));
 
         RecoverPassword.recover(network, null, null, List.of("attempted-password"), null);
-        assertArrayEquals(wrapper, Files.readAllBytes(network.resolve("keys/sym.p12")));
+        assertArrayEquals(wrapper, Files.readAllBytes(network.resolve("keys/sym.key")));
         protobuf.PersistableEnvelope repaired = PersistenceManager.readEncrypted(connectionFile.toFile(), ring.getSymmetricKey());
         EncryptedConnectionList reopened = connectionList(account, repaired.getEncryptedConnectionList(), mock(PersistenceManager.class));
         assertEquals("daemon-secret", reopened.getConnections().get(0).getPassword());
@@ -112,8 +112,8 @@ public class PasswordRecoveryTest extends AbstractAccountTest {
             ring.lockKeys();
             assertTrue(ring.unlockKeys("known-password", false));
             ring.lockKeys();
-            if (missing) Files.delete(keys.resolve("sym.p12"));
-            else Files.write(keys.resolve("sym.p12"), new byte[] {1, 2, 3});
+            if (missing) Files.delete(keys.resolve("sym.key"));
+            else Files.write(keys.resolve("sym.key"), new byte[] {1, 2, 3});
             Files.write(wallets.resolve("haveno_XMR.keys"), new byte[] {4, 5});
             Files.write(wallets.resolve("haveno_XMR"), new byte[] {6, 7});
             Files.write(Files.createDirectory(network.resolve("db")).resolve("EncryptedConnectionList"), new byte[] {8, 9});
@@ -165,8 +165,8 @@ public class PasswordRecoveryTest extends AbstractAccountTest {
                 } finally {
                     wallet.close(true);
                 }
-                if (missing) Files.delete(keys.resolve("sym.p12"));
-                else Files.write(keys.resolve("sym.p12"), new byte[] {1, 2, 3});
+                if (missing) Files.delete(keys.resolve("sym.key"));
+                else Files.write(keys.resolve("sym.key"), new byte[] {1, 2, 3});
 
                 RecoverPassword.recover(network, target, target == null ? "" : target, List.of("old-password"), null);
 
@@ -192,12 +192,12 @@ public class PasswordRecoveryTest extends AbstractAccountTest {
             Files.createDirectory(networkDir.resolve("wallet"));
             KeyStorage storage = new KeyStorage(Files.createDirectory(networkDir.resolve("keys")).toFile());
             KeyRing ring = new KeyRing(storage, null, true);
-            byte[] wrapper = Files.readAllBytes(networkDir.resolve("keys/sym.p12"));
+            byte[] wrapper = Files.readAllBytes(networkDir.resolve("keys/sym.key"));
             ring.lockKeys();
 
             RecoverPassword.recover(networkDir, null, null, List.of(), null);
 
-            assertArrayEquals(wrapper, Files.readAllBytes(networkDir.resolve("keys/sym.p12")));
+            assertArrayEquals(wrapper, Files.readAllBytes(networkDir.resolve("keys/sym.key")));
         }
     }
 

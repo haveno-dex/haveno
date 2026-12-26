@@ -37,6 +37,9 @@ public class Version {
     // Increment when the user agreement changes, independently of the application version.
     public static final int TAC_VERSION = 2;
 
+    // 1 sends the format of earlier versions, 2 sends authenticated envelopes. Both are read.
+    public static final int NETWORK_ENCRYPTION_VERSION = 1;
+
     /**
      * Holds a list of the tagged resource files for optimizing the getData requests.
      * This must not contain each version but only those where we add new version-tagged resource files for

@@ -19,6 +19,8 @@ package haveno.network.crypto;
 
 import com.google.inject.Inject;
 import com.google.protobuf.InvalidProtocolBufferException;
+import haveno.common.app.Version;
+import haveno.common.crypto.AuthenticatedEncryption;
 import haveno.common.crypto.CryptoException;
 import haveno.common.crypto.Encryption;
 import static haveno.common.crypto.Encryption.decryptSecretKey;
@@ -40,6 +42,8 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class EncryptionService {
+    private static final String ENCRYPTION_CONTEXT = "p2p-message";
+
     private final KeyRing keyRing;
     private final NetworkProtoResolver networkProtoResolver;
 
@@ -69,7 +73,7 @@ public class EncryptionService {
             throw new CryptoException("Signature verification failed.");
 
         try {
-            final byte[] bytes = Encryption.decryptPayloadWithHmac(sealedAndSigned.getEncryptedPayloadWithHmac(), secretKey);
+            final byte[] bytes = AuthenticatedEncryption.decryptOrLegacy(sealedAndSigned.getEncryptedPayloadWithHmac(), secretKey, ENCRYPTION_CONTEXT);
             final protobuf.NetworkEnvelope envelope = NetworkEnvelope.PROTO_PARSER.parseFrom(bytes);
             NetworkEnvelope decryptedPayload = networkProtoResolver.fromProto(envelope);
             return new DecryptedDataTuple(decryptedPayload, sealedAndSigned.getSigPublicKey());
@@ -95,7 +99,10 @@ public class EncryptionService {
     }
 
     private static byte[] encryptPayloadWithHmac(NetworkEnvelope networkEnvelope, SecretKey secretKey) throws CryptoException {
-        return Encryption.encryptPayloadWithHmac(networkEnvelope.toProtoNetworkEnvelope().toByteArray(), secretKey);
+        byte[] bytes = networkEnvelope.toProtoNetworkEnvelope().toByteArray();
+        return Version.NETWORK_ENCRYPTION_VERSION == 2
+                ? AuthenticatedEncryption.encrypt(bytes, secretKey, ENCRYPTION_CONTEXT)
+                : Encryption.encryptPayloadWithHmac(bytes, secretKey);
     }
 
     /**

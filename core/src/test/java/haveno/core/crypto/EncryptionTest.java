@@ -314,7 +314,7 @@ public class EncryptionTest extends AbstractAccountTest {
         CoreAccountService restarted = account(null);
         walletService(restarted);
         Path abandoned = dir.toPath().resolve(".haveno-write-abandoned.tmp");
-        Files.copy(dir.toPath().resolve("sym.p12"), abandoned);
+        Files.copy(dir.toPath().resolve("sym.key"), abandoned);
         AccountServiceListener listener = mock(AccountServiceListener.class);
         restarted.addListener(listener);
         List<String> retained = restarted.changePassword(null, "new-password");
@@ -1318,20 +1318,20 @@ public class EncryptionTest extends AbstractAccountTest {
         KeyStorage storage = keyStorage;
         KeyRing ring = keyRing;
         Path old = keyDir.resolve(".haveno-write-old.tmp");
-        Files.copy(keyDir.resolve("sym.p12"), old);
+        Files.copy(keyDir.resolve("sym.key"), old);
         storage.commitPasswordChange(storage.preparePasswordChange(null, "new-password"));
         try (var fileUtil = mockStatic(FileUtil.class, CALLS_REAL_METHODS)) {
-            fileUtil.when(() -> FileUtil.syncFileAndDirectory(keyDir.resolve("sym.p12")))
+            fileUtil.when(() -> FileUtil.syncFileAndDirectory(keyDir.resolve("sym.key")))
                     .thenThrow(new IOException("injected flush failure"));
             assertThrows(IllegalStateException.class, () -> storage.finishPasswordChange(ring, "new-password", Arrays.asList(null, "new-password")));
         }
         assertTrue(Files.exists(old));
-        assertFalse(FileUtil.getBackupFiles(keyDir.toFile(), "sym.p12").isEmpty());
+        assertFalse(FileUtil.getBackupFiles(keyDir.toFile(), "sym.key").isEmpty());
     }
 
     @Test
     public void testRetainedAccountKeyCopyMustBeWrittenAndVerifiedBeforeRemoval() throws Exception {
-        Path original = Files.write(dir.toPath().resolve(".sym.p12.haveno-write-truncated.tmp"), new byte[] {1, 2, 3});
+        Path original = Files.write(dir.toPath().resolve(".sym.key.haveno-write-truncated.tmp"), new byte[] {1, 2, 3});
         for (boolean corrupt : List.of(false, true)) {
             try (var files = mockStatic(FileUtil.class, CALLS_REAL_METHODS)) {
                 files.when(() -> FileUtil.writeAtomically(any(), any())).thenAnswer(invocation -> {
