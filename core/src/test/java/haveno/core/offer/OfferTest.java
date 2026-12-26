@@ -378,7 +378,7 @@ public class OfferTest {
     }
 
     private static class AvailabilityFixture {
-        final String offerId = OfferUtil.getRandomOfferId();
+        final String offerId = "offer-" + java.util.UUID.randomUUID() + "-1150";
         final XmrWalletService wallet = mock(XmrWalletService.class);
         final P2PService p2p = mock(P2PService.class);
         final ResultHandler success = mock(ResultHandler.class);

@@ -19,6 +19,8 @@ import haveno.core.xmr.wallet.XmrWalletService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.UUID;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -32,7 +34,9 @@ public class DuplicateOfferDataModelTest {
         GlobalSettings.setDefaultTradeCurrency(new CryptoCurrency("XMR", "monero"));
         Res.setup();
 
-        model = new DuplicateOfferDataModel(mock(CreateOfferService.class),
+        CreateOfferService createOfferService = mock(CreateOfferService.class);
+        when(createOfferService.getRandomOfferId()).thenReturn(UUID.randomUUID().toString());
+        model = new DuplicateOfferDataModel(createOfferService,
                 mock(OpenOfferManager.class),
                 mock(OfferUtil.class),
                 mock(XmrWalletService.class),

@@ -21,7 +21,6 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.common.app.Version;
 import haveno.common.crypto.PubKeyRingProvider;
-import haveno.common.util.Utilities;
 import haveno.core.locale.Res;
 import haveno.core.monetary.Price;
 import haveno.core.payment.PaymentAccount;
@@ -42,7 +41,6 @@ import java.math.BigInteger;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.UUID;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
@@ -87,9 +85,7 @@ public class CreateOfferService {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public String getRandomOfferId() {
-        return Utilities.getRandomPrefix(5, 8) + "-" +
-                UUID.randomUUID().toString() + "-" +
-                Version.VERSION.replace(".", "");
+        return OfferUtil.getRandomOfferId(pubKeyRingProvider.get());
     }
 
     public Offer createAndGetOffer(String offerId,
@@ -270,7 +266,7 @@ public class CreateOfferService {
                             double marketPriceMargin,
                             PaymentAccount paymentAccount,
                             String extraInfo) {
-        String newOfferId = OfferUtil.getRandomOfferId();
+        String newOfferId = getRandomOfferId();
         log.info("Creating cloned offer with sourceId={}, " +
                         "newOfferId={}, " +
                         "currencyCode={}, " +
