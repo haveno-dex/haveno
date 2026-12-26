@@ -1301,6 +1301,7 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
                 return;
             }
             log.warn("Ignoring InitTradeRequest NACK from maker for {} {} because trade is past init, phase={}, errorMessage={}", trade.getClass().getSimpleName(), trade.getId(), trade.getPhase(), ackMessage.getErrorMessage());
+            return;
         }
 
         // handle nack of DepositRequest from arbitrator to buyer or seller

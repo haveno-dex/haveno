@@ -1286,6 +1286,11 @@ public class TradeTest {
             // a nack of the request which the trade sent fails it
             fixture.receive(new AckMessage(fixture.peer.getNodeAddress(), AckMessageSourceType.TRADE_MESSAGE, InitTradeRequest.class.getSimpleName(), "sent", "trade-id", false, "offer taken"));
             verify(fixture.trade).setErrorMessage("offer taken");
+
+            // the same nack leaves the trade as it is once the init phase has passed
+            when(fixture.trade.getPhase()).thenReturn(Trade.Phase.DEPOSIT_REQUESTED);
+            fixture.receive(new AckMessage(fixture.peer.getNodeAddress(), AckMessageSourceType.TRADE_MESSAGE, InitTradeRequest.class.getSimpleName(), "sent", "trade-id", false, "late"));
+            verify(fixture.trade).setErrorMessage(any());
         }
     }
 
