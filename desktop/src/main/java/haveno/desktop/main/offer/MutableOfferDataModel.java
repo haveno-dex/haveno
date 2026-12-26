@@ -162,7 +162,7 @@ public abstract class MutableOfferDataModel extends OfferDataModel {
         this.btcFormatter = btcFormatter;
         this.navigation = navigation;
 
-        offerId = OfferUtil.getRandomOfferId();
+        offerId = createOfferService.getRandomOfferId();
         shortOfferId = Utilities.getShortId(offerId);
 
         reserveExactAmount = preferences.getSplitOfferOutput();

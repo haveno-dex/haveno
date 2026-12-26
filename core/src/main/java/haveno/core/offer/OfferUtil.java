@@ -23,6 +23,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.common.app.Capabilities;
 import haveno.common.app.Version;
+import haveno.common.crypto.PubKeyRing;
 import static haveno.common.util.MathUtils.roundDoubleToLong;
 import static haveno.common.util.MathUtils.scaleUpByPowerOf10;
 import haveno.common.util.Utilities;
@@ -106,10 +107,9 @@ public class OfferUtil {
         this.referralIdService = referralIdService;
     }
 
-    public static String getRandomOfferId() {
-        return Utilities.getRandomPrefix(5, 8) + "-" +
-                UUID.randomUUID() + "-" +
-                getStrippedVersion();
+    public static String getRandomOfferId(PubKeyRing maker) {
+        String idStart = Utilities.getRandomPrefix(5, 8) + "-" + UUID.randomUUID().toString().substring(0, 8);
+        return idStart + OfferRestrictions.getOfferIdHash(idStart, maker) + "-" + getStrippedVersion();
     }
 
     public static String getStrippedVersion() {
