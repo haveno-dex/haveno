@@ -281,6 +281,7 @@ public class SignedWitnessService {
 
     public boolean isFilteredWitness(AccountAgeWitness accountAgeWitness) {
         return getSignedWitnessSet(accountAgeWitness).stream()
+                .filter(this::verifySignature)
                 .map(SignedWitness::getWitnessOwnerPubKey)
                 .anyMatch(ownerPubKey -> filterManager.isWitnessSignerPubKeyBanned(Utils.HEX.encode(ownerPubKey)));
     }

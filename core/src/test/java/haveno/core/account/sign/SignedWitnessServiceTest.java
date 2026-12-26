@@ -797,6 +797,19 @@ public class SignedWitnessServiceTest {
         assertFalse(signedWitnessService.isSignerAccountAgeWitness(aew3));
     }
 
+    @Test
+    public void testBanFilterIgnoresWitnessWhichDoesNotVerify() {
+        when(filterManager.isWitnessSignerPubKeyBanned(Utilities.bytesAsHexString(witnessOwner2PubKey))).thenReturn(true);
+
+        // a record which does not verify and names a banned owner does not ban the account
+        signedWitnessService.addToMap(new SignedWitness(TRADE, account2DataHash, new byte[]{1, 2, 3}, signer2PubKey, witnessOwner2PubKey, date2, tradeAmount2));
+        assertFalse(signedWitnessService.isFilteredWitness(aew2));
+
+        // a record which verifies does
+        signedWitnessService.addToMap(new SignedWitness(TRADE, account2DataHash, signature2, signer2PubKey, witnessOwner2PubKey, date2, tradeAmount2));
+        assertTrue(signedWitnessService.isFilteredWitness(aew2));
+    }
+
     /* Signed witness trees
      Each edge in the graph represents one signature
 
