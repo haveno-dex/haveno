@@ -24,11 +24,10 @@ import haveno.common.config.Config;
 import haveno.common.file.FileUtil;
 import haveno.common.util.Utilities;
 import static haveno.common.util.Preconditions.checkDir;
-import java.io.ByteArrayOutputStream;
+import java.io.ByteArrayInputStream;
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -53,7 +52,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Objects;
 import java.util.UUID;
 import javax.crypto.SecretKey;
 import org.jetbrains.annotations.NotNull;
@@ -61,7 +59,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * KeyStorage uses password protection to save a symmetric key in PKCS#12 format.
+ * KeyStorage saves a symmetric key wrapped under the account password with Argon2id.
  * The symmetric key is used to encrypt and decrypt other keys in the key ring and other types of persistence.
  */
 @Singleton
@@ -70,7 +68,7 @@ public class KeyStorage {
     private static final Logger log = LoggerFactory.getLogger(KeyStorage.class);
 
     public enum KeyEntry {
-        SYM_ENCRYPTION("sym.p12", Encryption.SYM_KEY_ALGO, "sym"), // symmetric encryption for persistence
+        SYM_ENCRYPTION("sym.key", Encryption.SYM_KEY_ALGO, "sym"), // symmetric encryption for persistence
         MSG_SIGNATURE("sig.key", Sig.KEY_ALGO, "sig"),
         MSG_ENCRYPTION("enc.key", Encryption.ASYM_KEY_ALGO, "enc");
 
@@ -106,6 +104,13 @@ public class KeyStorage {
         }
     }
 
+    // PKCS#12 wrapper of earlier versions, replaced after migration by a guard which no password opens,
+    // so an earlier version asks for a password instead of treating the account as new or incomplete
+    private static final String LEGACY_KEY_FILE = "sym.p12";
+    private static final byte[] MIGRATION_GUARD = loadMigrationGuard();
+    private static final String RETAINED_KEYS_DIR = "backup/retained_sym_p12";
+    private static final String RETAINED_KEY_CONTEXT = "retained-account-key";
+
     private final File storageDir;
 
     @Inject
@@ -117,17 +122,46 @@ public class KeyStorage {
     private void setStoragePermissions() {
         FileUtil.setOwnerOnlyPermissions(storageDir.toPath());
         for (KeyEntry keyEntry : KeyEntry.values()) {
-            Path path = storageDir.toPath().resolve(keyEntry.getFileName());
+            Path path = getPath(keyEntry.getFileName());
             if (Files.exists(path)) FileUtil.setOwnerOnlyPermissions(path);
+        }
+        Path legacy = getPath(LEGACY_KEY_FILE);
+        if (Files.exists(legacy)) FileUtil.setOwnerOnlyPermissions(legacy);
+    }
+
+    private static byte[] loadMigrationGuard() {
+        try (InputStream in = KeyStorage.class.getResourceAsStream("migration-guard.p12")) {
+            return in.readAllBytes();
+        } catch (IOException | NullPointerException e) {
+            throw new IllegalStateException("Could not read key migration guard resource", e);
         }
     }
 
     public boolean allKeyFilesExist() {
-        return fileExists(KeyEntry.MSG_SIGNATURE) && fileExists(KeyEntry.MSG_ENCRYPTION) && fileExists(KeyEntry.SYM_ENCRYPTION);
+        return fileExists(KeyEntry.MSG_SIGNATURE) && fileExists(KeyEntry.MSG_ENCRYPTION) && Files.exists(getAccountKeyPath());
+    }
+
+    private Path getPath(String fileName) {
+        return storageDir.toPath().resolve(fileName);
+    }
+
+    // the wrapper of an earlier version holds the account key until the account is migrated
+    private Path getAccountKeyPath() {
+        Path path = getPath(KeyEntry.SYM_ENCRYPTION.getFileName());
+        Path legacy = getPath(LEGACY_KEY_FILE);
+        return Files.exists(path) || isMigrationGuard(legacy) ? path : legacy;
+    }
+
+    private static boolean isMigrationGuard(Path path) {
+        try {
+            return Arrays.equals(MIGRATION_GUARD, Files.readAllBytes(path));
+        } catch (IOException e) {
+            return false;
+        }
     }
 
     public boolean hasAccountFiles() {
-        for (String name : new String[] {"sig.key", "enc.key", "sym.p12", "backup"}) {
+        for (String name : new String[] {"sig.key", "enc.key", "sym.key", LEGACY_KEY_FILE, "backup"}) {
             if (new File(storageDir, name).exists()) return true;
         }
         return false;
@@ -142,17 +176,16 @@ public class KeyStorage {
     }
 
     private byte[] loadKeyBytes(KeyEntry keyEntry, SecretKey secretKey) {
-        File keyFile = new File(storageDir + "/" + keyEntry.getFileName());
-        try (FileInputStream fis = new FileInputStream(keyFile.getPath())) {
-            byte[] encodedKey = new byte[(int) keyFile.length()];
-            //noinspection ResultOfMethodCallIgnored
-            fis.read(encodedKey);
-            encodedKey = Encryption.decryptPayloadWithHmac(encodedKey, secretKey);
-            return encodedKey;
+        try {
+            return AuthenticatedEncryption.decryptOrLegacy(Files.readAllBytes(getPath(keyEntry.getFileName())), secretKey, getKeyContext(keyEntry));
         } catch (IOException | CryptoException e) {
             log.error("Could not load key " + keyEntry.toString(), e.getMessage());
             throw new RuntimeException("Could not load key " + keyEntry.toString(), e);
         }
+    }
+
+    private static String getKeyContext(KeyEntry keyEntry) {
+        return "identity/" + keyEntry.getFileName();
     }
 
     /**
@@ -198,7 +231,7 @@ public class KeyStorage {
      * @param password Optional password that protects the key
      */
     public SecretKey loadSecretKey(KeyEntry keyEntry, String password) throws IncorrectPasswordException {
-        return loadSecretKey(new File(storageDir, keyEntry.getFileName()).toPath(), password);
+        return loadSecretKey(getAccountKeyPath(), password);
     }
 
     // verify without creating or pruning backups
@@ -209,16 +242,28 @@ public class KeyStorage {
     }
 
     private SecretKey loadSecretKey(Path path, String password) throws IncorrectPasswordException {
+        try {
+            return loadSecretKey(Files.readAllBytes(path), path, password);
+        } catch (IOException e) {
+            log.error("Could not load key " + path.getFileName(), e);
+            throw new RuntimeException("Could not load key " + path.getFileName(), e);
+        }
+    }
+
+    // opens the bytes of a wrapper which were read from the path
+    private SecretKey loadSecretKey(byte[] bytes, Path path, String password) throws IncorrectPasswordException {
         char[] passwordChars = password == null ? new char[0] : password.toCharArray();
         try {
-            KeyStore keyStore = KeyStore.getInstance("PKCS12");
+            if (PasswordKey.isWrapped(bytes)) return PasswordKey.unwrap(bytes, password);
 
-            try (FileInputStream fileInputStream = new FileInputStream(path.toFile())) {
-                keyStore.load(fileInputStream, passwordChars);
-            }
+            // PKCS#12 wrapper of an earlier version
+            KeyStore keyStore = KeyStore.getInstance("PKCS12");
+            keyStore.load(new ByteArrayInputStream(bytes), passwordChars);
 
             Key key = keyStore.getKey(KeyEntry.SYM_ENCRYPTION.getAlias(), passwordChars);
             return (SecretKey) key;
+        } catch (IncorrectPasswordException e) {
+            throw e;
         } catch (UnrecoverableKeyException e) { // null password when password is required
             throw new IncorrectPasswordException("Incorrect password");
         } catch (IOException e) { // incorrect password
@@ -242,20 +287,25 @@ public class KeyStorage {
      * @param keyRing  The key ring
      * @param password Optional password
      */
-    public void saveKeyRing(KeyRing keyRing, String oldPassword, String password) {
+    public void saveKeyRing(KeyRing keyRing, String password) {
         if (!storageDir.exists())
             //noinspection ResultOfMethodCallIgnored
             storageDir.mkdirs();
         setStoragePermissions();
 
         SecretKey symmetric = keyRing.getSymmetricKey();
+        try {
+            // password protect the symmetric key
+            FileUtil.writeAtomically(getPath(KeyEntry.SYM_ENCRYPTION.getFileName()), wrapSecretKey(symmetric, password));
+            FileUtil.writeAtomically(getPath(LEGACY_KEY_FILE), MIGRATION_GUARD);
 
-        // password protect the symmetric key
-        saveKey(symmetric, KeyEntry.SYM_ENCRYPTION.getAlias(), KeyEntry.SYM_ENCRYPTION.getFileName(), oldPassword, password);
-
-        // use symmetric encryption to encrypt the key pairs
-        saveKey(keyRing.getSignatureKeyPair().getPrivate(), KeyEntry.MSG_SIGNATURE.getFileName(), symmetric);
-        saveKey(keyRing.getEncryptionKeyPair().getPrivate(), KeyEntry.MSG_ENCRYPTION.getFileName(), symmetric);
+            // use symmetric encryption to encrypt the key pairs
+            saveKey(keyRing.getSignatureKeyPair().getPrivate().getEncoded(), KeyEntry.MSG_SIGNATURE, symmetric);
+            saveKey(keyRing.getEncryptionKeyPair().getPrivate().getEncoded(), KeyEntry.MSG_ENCRYPTION, symmetric);
+        } catch (IOException | CryptoException e) {
+            log.error("Could not save keys", e);
+            throw new RuntimeException("Could not save keys", e);
+        }
     }
 
     // validate both passwords and serialize the replacement before any wallet is changed
@@ -263,32 +313,21 @@ public class KeyStorage {
         if (newPassword != null && newPassword.codePoints().anyMatch(cp -> cp > 127)) {
             throw new IllegalArgumentException("Password must be ASCII.");
         }
-        char[] oldChars = oldPassword == null ? new char[0] : oldPassword.toCharArray();
-        char[] newChars = newPassword == null ? new char[0] : newPassword.toCharArray();
         try {
-            KeyStore keyStore = KeyStore.getInstance("PKCS12");
-            try (FileInputStream in = new FileInputStream(new File(storageDir, KeyEntry.SYM_ENCRYPTION.getFileName()))) {
-                keyStore.load(in, oldChars);
-            }
-            String alias = KeyEntry.SYM_ENCRYPTION.getAlias();
-            Key key = keyStore.getKey(alias, oldChars);
-            keyStore.setKeyEntry(alias, key, newChars, null);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            keyStore.store(out, newChars);
+            SecretKey key = loadSecretKey(KeyEntry.SYM_ENCRYPTION, oldPassword);
+            migratePrivateKeys(key);
+            byte[] replacement = wrapSecretKey(key, newPassword);
             backupAccountKey(); // preserve a durable copy before any wallet password is changed
-            return out.toByteArray();
+            return replacement;
         } catch (Exception e) {
             throw new IllegalStateException("Could not prepare account password change", e);
-        } finally {
-            Arrays.fill(oldChars, '\0');
-            Arrays.fill(newChars, '\0');
         }
     }
 
     // only the symmetric key's wrapping password changes; the private key files remain valid
     public void commitPasswordChange(byte[] keyStore) {
         try {
-            FileUtil.writeAtomically(new File(storageDir, KeyEntry.SYM_ENCRYPTION.getFileName()).toPath(), keyStore);
+            FileUtil.writeAtomically(getPath(KeyEntry.SYM_ENCRYPTION.getFileName()), keyStore);
         } catch (IOException e) {
             throw new IllegalStateException("Could not save account key", e);
         }
@@ -296,88 +335,98 @@ public class KeyStorage {
 
     // keep a current backup before removing readable copies protected by superseded passwords
     public void finishPasswordChange(KeyRing keyRing, String password, List<String> candidates) {
-        String fileName = KeyEntry.SYM_ENCRYPTION.getFileName();
-        List<String> backupPasswords = new ArrayList<>(candidates);
-        if (!backupPasswords.contains(null)) backupPasswords.add(null); // older builds may have left an unprotected wrapper
-        backupPasswords.removeIf(candidate -> Objects.equals(candidate, password));
+        List<String> passwords = new ArrayList<>(candidates);
+        if (!passwords.contains(password)) passwords.add(password);
+        if (!passwords.contains(null)) passwords.add(null); // older builds may have left an unprotected wrapper
         try {
-            Path current = storageDir.toPath().resolve(fileName);
+            Path current = getAccountKeyPath();
             SecretKey expected = keyRing.getSymmetricKey();
-            if (!matchesKey(current, password, expected)) throw new IOException("Current account key could not be verified");
+            // the bytes which are verified are those compared with the new backup and with the other copies
+            byte[] wrapper = Files.readAllBytes(current);
+            if (!expected.equals(loadSecretKey(wrapper, current, password))) throw new IOException("Current account key could not be verified");
             FileUtil.syncFileAndDirectory(current);
             Path saved = backupAccountKey();
-            if (!matchesKey(saved, password, expected)) throw new IOException("Account-key backup could not be verified");
+            if (!Arrays.equals(wrapper, Files.readAllBytes(saved))) throw new IOException("Account-key backup could not be verified");
 
-            // remove superseded wrappers of this key and protect other copies without discarding their bytes
+            // the wrapper of an earlier version gives way to the guard once the current one has a flushed backup
+            Path legacy = getPath(LEGACY_KEY_FILE);
+            if (!current.equals(legacy) && !isMigrationGuard(legacy)) {
+                if (Files.exists(legacy) && !matchesKey(legacy, passwords, expected)) retainAccountKey(legacy, expected);
+                FileUtil.writeAtomically(legacy, MIGRATION_GUARD);
+            }
+
+            // keep copies of the current wrapper, remove other wrappers of this key and protect the rest
             List<Path> currentBackups = new ArrayList<>();
-            for (File backup : FileUtil.getBackupFiles(storageDir, fileName)) {
-                if (!Files.isRegularFile(backup.toPath(), LinkOption.NOFOLLOW_LINKS) || backup.toPath().equals(saved)) continue;
-                if (matchesKey(backup.toPath(), password, expected)) {
-                    currentBackups.add(backup.toPath());
-                    continue;
-                }
-                for (String candidate : backupPasswords) {
-                    if (matchesKey(backup.toPath(), candidate, expected)) {
-                        Files.delete(backup.toPath());
-                        break;
-                    }
-                }
-                if (backup.exists()) retainAccountKey(backup.toPath(), expected);
+            List<Path> others = getTemporaryAccountKeys();
+            for (Path backup : getAccountKeyBackups()) {
+                if (backup.equals(saved)) continue;
+                (Arrays.equals(wrapper, Files.readAllBytes(backup)) ? currentBackups : others).add(backup);
+            }
+            for (Path copy : others) {
+                if (!matchesKey(copy, passwords, expected)) retainAccountKey(copy, expected);
+                Files.delete(copy);
+                FileUtil.syncDirectory(copy.getParent());
             }
             // prune only verified copies after a successful unlock or change and a flushed replacement backup
             currentBackups.sort(Comparator.comparing(path -> path.getFileName().toString()));
             for (int i = 0; i < currentBackups.size() - 19; i++) Files.delete(currentBackups.get(i));
-            List<String> tempPasswords = new ArrayList<>(backupPasswords);
-            tempPasswords.add(password);
-            for (Path temp : getTemporaryAccountKeys()) {
-                for (String candidate : tempPasswords) {
-                    if (matchesKey(temp, candidate, expected)) {
-                        Files.delete(temp);
-                        break;
-                    }
-                }
-                if (Files.exists(temp)) retainAccountKey(temp, expected);
-            }
             FileUtil.syncDirectory(saved.getParent());
             FileUtil.syncDirectory(storageDir.toPath());
-        } catch (IOException e) {
+        } catch (IOException | IncorrectPasswordException e) {
             throw new IllegalStateException("Could not update account-key backups after the password change", e);
         }
     }
 
     private Path backupAccountKey() throws IOException {
-        Path backups = Files.createDirectories(storageDir.toPath().resolve("backup/backups_sym_p12"));
-        Path saved = backups.resolve(System.currentTimeMillis() + "_" + UUID.randomUUID() + "_sym.p12");
-        FileUtil.writeAtomically(saved, Files.readAllBytes(storageDir.toPath().resolve("sym.p12")));
+        Path current = getAccountKeyPath();
+        String name = current.getFileName().toString();
+        Path backups = Files.createDirectories(getPath("backup/backups_" + name.replace(".", "_")));
+        Path saved = backups.resolve(System.currentTimeMillis() + "_" + UUID.randomUUID() + "_" + name);
+        FileUtil.writeAtomically(saved, Files.readAllBytes(current));
         FileUtil.syncDirectory(backups.getParent());
         FileUtil.syncDirectory(storageDir.toPath());
         return saved;
     }
 
+    // backups of the current wrapper and of the one of earlier versions, without temporary files
+    private List<Path> getAccountKeyBackups() {
+        List<Path> backups = new ArrayList<>();
+        for (String name : List.of(KeyEntry.SYM_ENCRYPTION.getFileName(), LEGACY_KEY_FILE)) {
+            for (File backup : FileUtil.getBackupFiles(storageDir, name)) {
+                Path path = backup.toPath();
+                if (Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS) && !isTemporaryAccountKey(path)) backups.add(path);
+            }
+        }
+        return backups;
+    }
+
     private List<Path> getTemporaryAccountKeys() throws IOException {
         List<Path> copies = new ArrayList<>();
-        for (Path directory : List.of(storageDir.toPath(), storageDir.toPath().resolve("backup/backups_sym_p12"))) {
+        for (Path directory : List.of(storageDir.toPath(), getPath("backup/backups_sym_key"), getPath("backup/backups_sym_p12"))) {
             if (!Files.isDirectory(directory)) continue;
             try (var files = Files.list(directory)) {
-                copies.addAll(files.filter(path -> {
-                    String name = path.getFileName().toString();
-                    return name.endsWith(".tmp") && (name.startsWith(".haveno-write-")
-                            || (name.startsWith(".") && name.contains("sym.p12.haveno-write-")));
-                }).filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)).toList());
+                copies.addAll(files.filter(KeyStorage::isTemporaryAccountKey)
+                        .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)).toList());
             }
         }
         return copies;
     }
 
+    private static boolean isTemporaryAccountKey(Path path) {
+        String name = path.getFileName().toString();
+        return name.endsWith(".tmp") && (name.startsWith(".haveno-write-")
+                || (name.startsWith(".") && (name.contains("sym.key.haveno-write-") || name.contains("sym.p12.haveno-write-"))));
+    }
+
     // even an unreadable wrapper can contain recoverable keys under a previous or empty password
     private void retainAccountKey(Path original, SecretKey key) throws IOException {
         byte[] bytes = Files.readAllBytes(original);
-        Path directory = Files.createDirectories(storageDir.toPath().resolve("backup/retained_sym_p12"));
+        Path directory = Files.createDirectories(getPath(RETAINED_KEYS_DIR));
         String name = Utilities.encodeToHex(Hash.getSha256Hash(bytes)) + "_" + original.getFileName() + ".enc";
         Path retained = directory.resolve(name);
         try {
-            FileUtil.writeAtomically(retained, Encryption.encryptPayloadWithHmac(bytes, key));
-            if (!Arrays.equals(bytes, Encryption.decryptPayloadWithHmac(Files.readAllBytes(retained), key))) {
+            FileUtil.writeAtomically(retained, AuthenticatedEncryption.encrypt(bytes, key, RETAINED_KEY_CONTEXT));
+            if (!Arrays.equals(bytes, AuthenticatedEncryption.decryptOrLegacy(Files.readAllBytes(retained), key, RETAINED_KEY_CONTEXT))) {
                 throw new IOException("Retained account-key copy could not be verified");
             }
         } catch (CryptoException e) {
@@ -385,14 +434,12 @@ public class KeyStorage {
         }
         FileUtil.syncDirectory(directory.getParent());
         FileUtil.syncDirectory(storageDir.toPath());
-        Files.delete(original);
-        FileUtil.syncDirectory(original.getParent());
     }
 
     // export exact original bytes to a new directory without changing the account or retained copies
     public void exportRetainedAccountKeys(String password, Path outputDir) throws IOException, IncorrectPasswordException {
         SecretKey key = loadSecretKey(KeyEntry.SYM_ENCRYPTION, password);
-        Path directory = storageDir.toPath().resolve("backup/retained_sym_p12");
+        Path directory = getPath(RETAINED_KEYS_DIR);
         if (!Files.isDirectory(directory)) throw new IOException("No retained account-key copies are available");
         Files.createDirectory(outputDir);
         try (var copies = Files.list(directory)) {
@@ -400,7 +447,7 @@ public class KeyStorage {
                     .filter(path -> Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)).toList()) {
                 String name = copy.getFileName().toString();
                 try {
-                    byte[] bytes = Encryption.decryptPayloadWithHmac(Files.readAllBytes(copy), key);
+                    byte[] bytes = AuthenticatedEncryption.decryptOrLegacy(Files.readAllBytes(copy), key, RETAINED_KEY_CONTEXT);
                     FileUtil.writeAtomically(outputDir.resolve(name.substring(0, name.length() - ".enc".length())), bytes);
                 } catch (CryptoException e) {
                     throw new IOException("Could not decrypt retained account-key copy " + name, e);
@@ -411,14 +458,35 @@ public class KeyStorage {
 
     public void cleanupAfterUnlock(KeyRing keyRing, String password) {
         try {
+            migratePrivateKeys(keyRing.getSymmetricKey());
+            if (!Files.exists(getPath(KeyEntry.SYM_ENCRYPTION.getFileName()))) commitPasswordChange(wrapSecretKey(keyRing.getSymmetricKey(), password));
+        } catch (Exception e) {
+            log.warn("Could not migrate the account keys of an earlier version; the next login retries", e);
+        }
+        try {
             finishPasswordChange(keyRing, password, Arrays.asList(password, null));
             // refresh private-key backups only after both keys have been authenticated successfully
             for (KeyEntry entry : List.of(KeyEntry.MSG_SIGNATURE, KeyEntry.MSG_ENCRYPTION)) {
-                FileUtil.syncFileAndDirectory(new File(storageDir, entry.getFileName()).toPath());
+                FileUtil.syncFileAndDirectory(getPath(entry.getFileName()));
                 if (!FileUtil.rollingBackup(storageDir, entry.getFileName(), 20)) throw new IOException("Could not back up " + entry.getFileName());
             }
         } catch (Exception e) {
             log.warn("Could not refresh account-key backups; use password recovery to retry cleanup", e);
+        }
+    }
+
+    // rewrites the private key files of an earlier version before any sym.key is written: that version
+    // cannot load them, so it cannot open the account and change the password behind sym.key
+    private void migratePrivateKeys(SecretKey key) throws IOException {
+        for (KeyEntry entry : List.of(KeyEntry.MSG_SIGNATURE, KeyEntry.MSG_ENCRYPTION)) {
+            byte[] encrypted = Files.readAllBytes(getPath(entry.getFileName()));
+            if (AuthenticatedEncryption.isEnvelope(encrypted)) continue;
+            if (!FileUtil.rollingBackup(storageDir, entry.getFileName(), 20)) throw new IOException("Could not back up " + entry.getFileName());
+            try {
+                saveKey(Encryption.decryptPayloadWithHmac(encrypted, key), entry, key);
+            } catch (CryptoException e) {
+                throw new IOException("Could not rewrite " + entry.getFileName(), e);
+            }
         }
     }
 
@@ -427,7 +495,7 @@ public class KeyStorage {
         if (!fileExists(KeyEntry.MSG_SIGNATURE) || !fileExists(KeyEntry.MSG_ENCRYPTION)) {
             throw new IOException("Account private-key files are incomplete. Restore a complete backup");
         }
-        Path current = storageDir.toPath().resolve("sym.p12");
+        Path current = getAccountKeyPath();
         if (readAccountKey(current, password) != null) return;
         // a readable authoritative wrapper still determines the current account password
         for (String candidate : candidates) {
@@ -435,16 +503,16 @@ public class KeyStorage {
                 throw new IncorrectPasswordException("Use the password that opens the current account key");
             }
         }
-        List<Path> copies = new ArrayList<>();
-        for (File backup : FileUtil.getBackupFiles(storageDir, "sym.p12")) copies.add(backup.toPath());
+        List<Path> copies = getAccountKeyBackups();
         copies.addAll(getTemporaryAccountKeys());
+        copies.add(getPath(LEGACY_KEY_FILE)); // holds the key until a migration has finished
         for (Path copy : copies) {
-            if (!Files.isRegularFile(copy, LinkOption.NOFOLLOW_LINKS)) continue;
             for (String candidate : candidates) {
                 SecretKey key = readAccountKey(copy, candidate);
                 if (key == null) continue;
                 byte[] replacement = wrapSecretKey(key, password);
                 if (Files.exists(current)) backupAccountKey(); // retain the unreadable original
+                migratePrivateKeys(key);
                 commitPasswordChange(replacement);
                 return;
             }
@@ -465,18 +533,10 @@ public class KeyStorage {
 
     private byte[] wrapSecretKey(SecretKey key, String password) {
         if (password != null && password.codePoints().anyMatch(cp -> cp > 127)) throw new IllegalArgumentException("Password must be ASCII.");
-        char[] chars = password == null ? new char[0] : password.toCharArray();
         try {
-            KeyStore keyStore = KeyStore.getInstance("PKCS12");
-            keyStore.load(null, null);
-            keyStore.setKeyEntry(KeyEntry.SYM_ENCRYPTION.getAlias(), key, chars, null);
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            keyStore.store(out, chars);
-            return out.toByteArray();
-        } catch (Exception e) {
+            return PasswordKey.wrap(key, password);
+        } catch (CryptoException e) {
             throw new IllegalStateException("Could not restore account key", e);
-        } finally {
-            Arrays.fill(chars, '\0');
         }
     }
 
@@ -488,67 +548,12 @@ public class KeyStorage {
         }
     }
 
-    /**
-     * Saves private key in PKCS#8 to a file and encrypts using the symmetric key.
-     *
-     * @param key       The key pair
-     * @param fileName  File name to save
-     * @param secretKey Secret key to encrypt the key pair
-     */
-    private void saveKey(PrivateKey key, String fileName, SecretKey secretKey) {
-        PKCS8EncodedKeySpec pkcs8EncodedKeySpec = new PKCS8EncodedKeySpec(key.getEncoded());
-        byte[] keyBytes = pkcs8EncodedKeySpec.getEncoded();
-        try (FileOutputStream fos = new FileOutputStream(storageDir + "/" + fileName)) {
-            FileUtil.setOwnerOnlyPermissions(storageDir.toPath().resolve(fileName));
-            keyBytes = Encryption.encryptPayloadWithHmac(keyBytes, secretKey);
-            fos.write(keyBytes);
-        } catch (Exception e) {
-            log.error("Could not save key " + fileName, e);
-            throw new RuntimeException("Could not save key " + fileName, e);
-        }
+    private boolean matchesKey(Path path, List<String> passwords, SecretKey expected) {
+        return passwords.stream().anyMatch(password -> matchesKey(path, password, expected));
     }
 
-    /**
-     * Saves a SecretKey to a PKCS12 file.
-     *
-     * @param key         The symmetric key
-     * @param alias       Alias of the key entry in the key store
-     * @param fileName    Filename of the key store
-     * @param oldPassword Optional password to decrypt existing key store
-     * @param password    Optional password to encrypt the key store
-     */
-    private void saveKey(SecretKey key, String alias, String fileName, String oldPassword, String password) {
-        // password must be ascii
-        if (password != null && !password.matches("\\p{ASCII}*")) {
-            throw new IllegalArgumentException("Password must be ASCII.");
-        }
-
-        var oldPasswordChars = oldPassword == null ? new char[0] : oldPassword.toCharArray();
-        var passwordChars = password == null ? new char[0] : password.toCharArray();
-        try {
-            var path = storageDir + "/" + fileName;
-            KeyStore keyStore = KeyStore.getInstance("PKCS12");
-
-            // load from existing file or initialize new
-            if (Files.exists(Path.of(path))) {
-                try (FileInputStream fileInputStream = new FileInputStream(path)) {
-                    keyStore.load(fileInputStream, oldPasswordChars);
-                }
-            }
-            else {
-                keyStore.load(null, null);
-            }
-
-            // store in the keystore
-            keyStore.setKeyEntry(alias, key, passwordChars, null);
-
-            try (FileOutputStream fileOutputStream = new FileOutputStream(path)) {
-                FileUtil.setOwnerOnlyPermissions(Path.of(path));
-                // save the keystore
-                keyStore.store(fileOutputStream, passwordChars);
-            }
-        } catch (Exception e) {
-            throw new RuntimeException("Could not save key " + alias, e);
-        }
+    // saves a private key in PKCS#8, encrypted with the symmetric key
+    private void saveKey(byte[] keyBytes, KeyEntry keyEntry, SecretKey secretKey) throws IOException, CryptoException {
+        FileUtil.writeAtomically(getPath(keyEntry.getFileName()), AuthenticatedEncryption.encrypt(keyBytes, secretKey, getKeyContext(keyEntry)));
     }
 }

@@ -26,6 +26,7 @@ import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.app.DevEnv;
 import haveno.common.config.Config;
+import haveno.common.crypto.AuthenticatedEncryption;
 import haveno.common.crypto.CryptoException;
 import haveno.common.crypto.Encryption;
 import haveno.common.crypto.KeyRing;
@@ -425,6 +426,10 @@ public class PersistenceManager<T extends PersistableEnvelope> {
     // decryption. The raw FileInputStreams are buffered because CipherInputStream pulls from the
     // underlying stream in 512-byte chunks - unbuffered, a large store costs ~2000 read syscalls per MB.
     public static protobuf.PersistableEnvelope readEncrypted(File storageFile, SecretKey symmetricKey) throws Exception {
+        try (InputStream in = new BufferedInputStream(new FileInputStream(storageFile), READ_BUFFER_SIZE)) {
+            if (AuthenticatedEncryption.isEnvelope(in)) return readEnvelope(storageFile, symmetricKey);
+        }
+        // store of an earlier version
         long payloadLength;
         try (InputStream verifyStream = new BufferedInputStream(new FileInputStream(storageFile), READ_BUFFER_SIZE)) {
             payloadLength = Encryption.verifyPayloadWithHmacStream(verifyStream, symmetricKey);
@@ -459,6 +464,29 @@ public class PersistenceManager<T extends PersistableEnvelope> {
             }
             return proto;
         }
+    }
+
+    // Pass 1 authenticates the whole file before anything is parsed; pass 2 parses a second read
+    // and authenticates it to its end, as the file can change between the two opens.
+    private static protobuf.PersistableEnvelope readEnvelope(File storageFile, SecretKey symmetricKey) throws IOException {
+        String context = getEncryptionContext(storageFile.getName());
+        try (InputStream in = new BufferedInputStream(new FileInputStream(storageFile), READ_BUFFER_SIZE);
+             InputStream decryptStream = AuthenticatedEncryption.decryptStream(in, symmetricKey, context)) {
+            ByteStreams.exhaust(decryptStream);
+        }
+        try (InputStream in = new BufferedInputStream(new FileInputStream(storageFile), READ_BUFFER_SIZE);
+             InputStream decryptStream = AuthenticatedEncryption.decryptStream(in, symmetricKey, context)) {
+            CodedInputStream codedInput = CodedInputStream.newInstance(decryptStream);
+            codedInput.setSizeLimit(Integer.MAX_VALUE);
+            protobuf.PersistableEnvelope proto = protobuf.PersistableEnvelope.parseFrom(codedInput);
+            ByteStreams.exhaust(decryptStream);
+            return proto;
+        }
+    }
+
+    // binds an encrypted store to its file name
+    public static String getEncryptionContext(String fileName) {
+        return "store/" + fileName;
     }
 
     private static class MacUpdatingInputStream extends FilterInputStream {
@@ -607,12 +635,11 @@ public class PersistenceManager<T extends PersistableEnvelope> {
             fileOutputStream = new FileOutputStream(tempFile);
 
             if (keyRing != null) {
-                // Stream the encryption directly to disk with constant memory: the proto is written
-                // through the hmac and the cipher in two passes, so neither a serialized byte[] nor
-                // an encrypted byte[] of the whole store is ever built. The array-building variants
-                // could throw OutOfMemoryError for large stores and silently leave the on-disk file
-                // frozen at the last successful write.
-                Encryption.encryptPayloadWithHmacToStream(serialized::writeTo, keyRing.getSymmetricKey(), fileOutputStream);
+                // Stream the encryption directly to disk with constant memory, so neither a serialized
+                // byte[] nor an encrypted byte[] of the whole store is ever built. The array-building
+                // variants could throw OutOfMemoryError for large stores and silently leave the on-disk
+                // file frozen at the last successful write.
+                AuthenticatedEncryption.encryptToStream(serialized::writeTo, keyRing.getSymmetricKey(), getEncryptionContext(fileName), fileOutputStream);
             } else {
                 serialized.writeDelimitedTo(fileOutputStream);
             }

@@ -41,6 +41,7 @@ import haveno.common.ThreadUtils;
 import haveno.common.Timer;
 import haveno.common.UserThread;
 import haveno.common.config.Config;
+import haveno.common.crypto.AuthenticatedEncryption;
 import haveno.common.crypto.Encryption;
 import haveno.common.crypto.PubKeyRing;
 import haveno.common.proto.ProtoUtil;
@@ -2060,7 +2061,10 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
             // decrypt payment account payload
             getTradePeer().setPaymentAccountKey(paymentAccountKey);
             SecretKey sk = Encryption.getSecretKeyFromBytes(getTradePeer().getPaymentAccountKey());
-            byte[] decryptedPaymentAccountPayload = Encryption.decrypt(getTradePeer().getEncryptedPaymentAccountPayload(), sk);
+            byte[] encryptedPaymentAccountPayload = getTradePeer().getEncryptedPaymentAccountPayload();
+            byte[] decryptedPaymentAccountPayload = AuthenticatedEncryption.isEnvelope(encryptedPaymentAccountPayload)
+                    ? AuthenticatedEncryption.decrypt(encryptedPaymentAccountPayload, sk, "payment-account")
+                    : Encryption.decrypt(encryptedPaymentAccountPayload, sk);
             CoreNetworkProtoResolver resolver = new CoreNetworkProtoResolver(Clock.systemDefaultZone()); // TODO: reuse resolver from elsewhere?
             PaymentAccountPayload paymentAccountPayload = resolver.fromProto(protobuf.PaymentAccountPayload.parseFrom(decryptedPaymentAccountPayload));
 
