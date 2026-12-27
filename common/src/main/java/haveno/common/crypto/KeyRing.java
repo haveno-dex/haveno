@@ -120,7 +120,7 @@ public final class KeyRing {
         signatureKeyPair = Sig.generateKeyPair();
         encryptionKeyPair = Encryption.generateKeyPair();
         pubKeyRing = new PubKeyRing(signatureKeyPair.getPublic(), encryptionKeyPair.getPublic());
-        keyStorage.saveKeyRing(this, null, password);
+        keyStorage.saveKeyRing(this, password);
     }
 
     // Don't print keys for security reasons

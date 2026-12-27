@@ -17,14 +17,18 @@
 
 package haveno.common.persistence;
 
+import haveno.common.crypto.AuthenticatedEncryption;
 import haveno.common.crypto.Encryption;
 import haveno.common.file.FileUtil;
+import java.io.DataOutputStream;
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Random;
 import javax.crypto.SecretKey;
@@ -100,6 +104,39 @@ public class EncryptedAppendLogTest {
     public void testEmptyLogReturnsEmpty() {
         assertFalse(newLog().exists());
         assertTrue(newLog().readAllValidRecords().isEmpty());
+    }
+
+    @Test
+    public void testRecordsOfEarlierVersionsReplayAndNewRecordsAreEnvelopes() throws Exception {
+        File file = new File(dir, "Test.log");
+        try (DataOutputStream out = new DataOutputStream(new FileOutputStream(file))) {
+            for (String value : List.of("old-first", "old-second")) {
+                byte[] encrypted = Encryption.encryptPayloadWithHmac(rec(value), key);
+                out.writeInt(encrypted.length);
+                out.write(encrypted);
+            }
+        }
+        byte[] original = Files.readAllBytes(file.toPath());
+        EncryptedAppendLog log = newLog();
+        assertRecords(List.of("old-first", "old-second"), log.readAllValidRecords());
+        assertArrayEquals(original, Files.readAllBytes(file.toPath()));
+
+        // a new record follows the earlier ones, which stay as they are until the log is rewritten
+        log.append(rec("new-third"));
+        List<String> expected = List.of("old-first", "old-second", "new-third");
+        assertRecords(expected, newLog().readAllValidRecords());
+        byte[] appended = Files.readAllBytes(file.toPath());
+        assertArrayEquals(original, Arrays.copyOf(appended, original.length));
+        assertTrue(AuthenticatedEncryption.isEnvelope(Arrays.copyOfRange(appended, original.length + 4, appended.length)));
+
+        log.rewrite(log.readAllValidRecords());
+        assertRecords(expected, newLog().readAllValidRecords());
+        byte[] rewritten = Files.readAllBytes(file.toPath());
+        for (int frame = 0; frame < 3; frame++) {
+            int offset = frameOffset(rewritten, frame) + 4;
+            assertTrue(AuthenticatedEncryption.isEnvelope(Arrays.copyOfRange(rewritten, offset, rewritten.length)));
+        }
+        assertEquals(0, corruptedBackupCount());
     }
 
     @Test
@@ -276,7 +313,7 @@ public class EncryptedAppendLogTest {
     @Test
     public void testWrongKeyTreatsRecordsAsCorrupt() throws Exception {
         newLog().append(rec("secret"));
-        // A different key cannot decrypt -> first full frame fails HMAC -> treated as corruption.
+        // A different key cannot decrypt -> first full frame fails authentication -> treated as corruption.
         EncryptedAppendLog wrongKeyLog = new EncryptedAppendLog(dir, "Test.log", Encryption.generateSecretKey(256), 3);
         List<byte[]> read = wrongKeyLog.readAllValidRecords();
         assertTrue(read.isEmpty(), "no records should be recovered with the wrong key");

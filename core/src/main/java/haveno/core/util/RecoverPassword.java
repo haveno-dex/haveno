@@ -5,7 +5,7 @@
 package haveno.core.util;
 
 import ch.qos.logback.classic.LoggerContext;
-import haveno.common.crypto.Encryption;
+import haveno.common.crypto.AuthenticatedEncryption;
 import haveno.common.crypto.KeyRing;
 import haveno.common.crypto.KeyStorage;
 import haveno.common.file.FileUtil;
@@ -188,7 +188,8 @@ public final class RecoverPassword {
             }
             if (connections != null) {
                 FileUtil.rollingBackup(connectionFile.getParent().toFile(), connectionFile.getFileName().toString(), 20);
-                byte[] encrypted = Encryption.encryptPayloadWithHmac(connections.toByteArray(), ring.getSymmetricKey());
+                byte[] encrypted = AuthenticatedEncryption.encrypt(connections.toByteArray(), ring.getSymmetricKey(),
+                        PersistenceManager.getEncryptionContext(connectionFile.getFileName().toString()));
                 FileUtil.writeAtomically(connectionFile, encrypted);
             }
             if (mainAddress != null) protectedBackups = recovery.rekeyMainWalletBackups(walletDir.resolve("haveno_XMR.keys"));

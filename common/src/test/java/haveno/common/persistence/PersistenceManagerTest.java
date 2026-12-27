@@ -18,6 +18,7 @@
 package haveno.common.persistence;
 
 import haveno.common.Payload;
+import haveno.common.crypto.AuthenticatedEncryption;
 import haveno.common.crypto.CryptoException;
 import haveno.common.crypto.Encryption;
 import haveno.common.crypto.KeyRing;
@@ -27,6 +28,7 @@ import haveno.common.proto.persistable.NavigationPath;
 import haveno.common.proto.persistable.PersistableEnvelope;
 import haveno.common.proto.persistable.PersistablePayload;
 import haveno.common.proto.persistable.PersistenceProtoResolver;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -151,6 +153,42 @@ public class PersistenceManagerTest {
     }
 
     @Test
+    public void testStoreIsWrittenAsEnvelopeBoundToItsFileName() throws Exception {
+        NavigationPath data = largeNavigationPath();
+        persistAndWait(data, "EnvelopeStore");
+        File storageFile = new File(dir, "EnvelopeStore");
+        byte[] bytes = Files.readAllBytes(storageFile.toPath());
+        assertTrue(AuthenticatedEncryption.isEnvelope(bytes));
+
+        // the same bytes are not accepted as another store
+        File renamed = new File(dir, "OtherStore");
+        Files.write(renamed.toPath(), bytes);
+        assertThrows(IOException.class, () -> PersistenceManager.readEncrypted(renamed, keyRing.getSymmetricKey()));
+        assertEquals(data.toProtoMessage(), PersistenceManager.readEncrypted(storageFile, keyRing.getSymmetricKey()));
+
+        // a changed byte fails authentication, and the file is moved aside as it is
+        bytes[bytes.length / 2] ^= 1;
+        Files.write(storageFile.toPath(), bytes);
+        assertNull(persistenceManager.getPersisted("EnvelopeStore"));
+        assertFalse(storageFile.exists());
+        assertArrayEquals(bytes, Files.readAllBytes(new File(dir, FileUtil.CORRUPTED_BACKUP_FOLDER + "/EnvelopeStore").toPath()));
+    }
+
+    @Test
+    public void testStoreOfAnEarlierVersionIsReadableAndRewrittenAsEnvelope() throws Exception {
+        NavigationPath data = largeNavigationPath();
+        File storageFile = new File(dir, "EarlierStore");
+        writeEncryptedFile(((protobuf.PersistableEnvelope) data.toProtoMessage()).toByteArray(), keyRing.getSymmetricKey(), storageFile);
+        assertFalse(AuthenticatedEncryption.isEnvelope(Files.readAllBytes(storageFile.toPath())));
+        NavigationPath read = persistenceManager.getPersisted("EarlierStore");
+        assertEquals(data, read);
+
+        persistAndWait(read, "EarlierStore");
+        assertTrue(AuthenticatedEncryption.isEnvelope(Files.readAllBytes(storageFile.toPath())));
+        assertEquals(data, persistenceManager.getPersisted("EarlierStore"));
+    }
+
+    @Test
     public void testLegacyUnencryptedFileIsStillReadable() throws Exception {
         NavigationPath data = largeNavigationPath();
         // Write the store the old, unencrypted way (delimited protobuf) directly to the storage file.
@@ -197,14 +235,24 @@ public class PersistenceManagerTest {
         int oversize = 66 * 1024 * 1024;
         String big = "a".repeat(oversize); // Latin-1 -> compact (1 byte/char) on the heap
         NavigationPath data = new NavigationPath(List.of(big));
-        byte[] payload = ((protobuf.PersistableEnvelope) data.toProtoMessage()).toByteArray();
-        writeEncryptedFile(payload, keyRing.getSymmetricKey(), new File(dir, "LargeStore"));
-        payload = null; // allow GC before the read rebuilds the payload
         persistenceManager.initialize(data, "LargeStore", PersistenceManager.Source.PRIVATE);
+        // the format of earlier versions, then the current one
+        for (boolean envelope : new boolean[] {false, true}) {
+            byte[] payload = ((protobuf.PersistableEnvelope) data.toProtoMessage()).toByteArray();
+            if (envelope) {
+                try (FileOutputStream fos = new FileOutputStream(new File(dir, "LargeStore"))) {
+                    AuthenticatedEncryption.encryptToStream(new ByteArrayInputStream(payload)::transferTo, keyRing.getSymmetricKey(),
+                            PersistenceManager.getEncryptionContext("LargeStore"), fos);
+                }
+            } else {
+                writeEncryptedFile(payload, keyRing.getSymmetricKey(), new File(dir, "LargeStore"));
+            }
+            payload = null; // allow GC before the read rebuilds the payload
 
-        NavigationPath read = persistenceManager.getPersisted("LargeStore");
-        assertEquals(1, read.getPath().size());
-        assertEquals(oversize, read.getPath().get(0).length());
+            NavigationPath read = persistenceManager.getPersisted("LargeStore");
+            assertEquals(1, read.getPath().size());
+            assertEquals(oversize, read.getPath().get(0).length());
+        }
     }
 
     @Test
