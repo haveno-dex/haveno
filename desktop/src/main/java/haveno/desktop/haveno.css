@@ -1277,7 +1277,7 @@ tree-table-view:focused {
     -fx-cursor: hand;
     -fx-background-color: transparent;
     -fx-background-insets: 0; /* pin single-fill pill; modena's focus-dependent insets shift its height */
-    -fx-padding: 7 15;
+    -fx-padding: 7 12; /* MainView adds up to 3 px a side while the bar has room */
     -fx-background-radius: 999;
     -fx-border-radius: 999;
 }
@@ -1409,7 +1409,7 @@ tree-table-view:focused {
     -fx-background-color: -bs-rd-nav-background;
     -fx-background-radius: 999;
     -fx-border-radius: 999;
-    -fx-padding: 0 14 0 20;
+    -fx-padding: 0 14 0 14; /* MainView adds up to 6 px on the left while the bar has room */
 }
 
 .nav-price-balance .separator:vertical .line {
