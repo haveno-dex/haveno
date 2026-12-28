@@ -44,6 +44,8 @@ import haveno.proto.grpc.GetPaymentAccountsReply;
 import haveno.proto.grpc.GetPaymentAccountsRequest;
 import haveno.proto.grpc.GetPaymentMethodsReply;
 import haveno.proto.grpc.GetPaymentMethodsRequest;
+import haveno.proto.grpc.GetTradeLimitReply;
+import haveno.proto.grpc.GetTradeLimitRequest;
 import haveno.proto.grpc.PaymentAccountsGrpc.PaymentAccountsImplBase;
 import static haveno.proto.grpc.PaymentAccountsGrpc.getCreateCryptoCurrencyPaymentAccountMethod;
 import static haveno.proto.grpc.PaymentAccountsGrpc.getCreatePaymentAccountMethod;
@@ -197,6 +199,24 @@ class GrpcPaymentAccountsService extends PaymentAccountsImplBase {
         try {
             coreApi.validateFormField(PaymentAccountForm.fromProto(req.getForm()), PaymentAccountFormField.FieldId.fromProto(req.getFieldId()), req.getValue());
             var reply = ValidateFormFieldReply.newBuilder().build();
+            responseObserver.onNext(reply);
+            responseObserver.onCompleted();
+        } catch (Throwable cause) {
+            exceptionHandler.handleException(log, cause, responseObserver);
+        }
+    }
+
+    @Override
+    public void getTradeLimit(GetTradeLimitRequest req,
+                              StreamObserver<GetTradeLimitReply> responseObserver) {
+        try {
+            long tradeLimit = coreApi.getTradeLimit(req.getPaymentAccountId(),
+                    req.getCurrencyCode(),
+                    req.getDirection(),
+                    req.getBuyerAsTakerWithoutDeposit());
+            var reply = GetTradeLimitReply.newBuilder()
+                    .setTradeLimit(tradeLimit)
+                    .build();
             responseObserver.onNext(reply);
             responseObserver.onCompleted();
         } catch (Throwable cause) {

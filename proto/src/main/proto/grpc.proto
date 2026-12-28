@@ -667,6 +667,8 @@ service PaymentAccounts {
     }
     rpc ValidateFormField (ValidateFormFieldRequest) returns (ValidateFormFieldReply) {
     }
+    rpc GetTradeLimit (GetTradeLimitRequest) returns (GetTradeLimitReply) {
+    }
 }
 
 message CreatePaymentAccountRequest {
@@ -741,6 +743,17 @@ message ValidateFormFieldRequest {
 }
 
 message ValidateFormFieldReply {
+}
+
+message GetTradeLimitRequest {
+    string payment_account_id = 1;
+    string currency_code = 2;
+    string direction = 3; // BUY or SELL, the side of the account's owner in the trade
+    bool buyer_as_taker_without_deposit = 4;
+}
+
+message GetTradeLimitReply {
+    uint64 trade_limit = 1 [jstype = JS_STRING];
 }
 
 ///////////////////////////////////////////////////////////////////////////////////////////
