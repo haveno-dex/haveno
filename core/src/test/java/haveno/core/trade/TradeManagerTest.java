@@ -38,8 +38,11 @@ import org.mockito.MockedStatic;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -47,6 +50,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
@@ -54,6 +58,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -176,6 +181,57 @@ public class TradeManagerTest {
             assertEquals(List.of(trades.constructed().get(1)), manager.get().getOpenTrades());
             verify(error).handleErrorMessage("Cannot create trade protocol because another trade of the offer is already open");
             verifyNoInteractions(otherError);
+        } finally {
+            HavenoUtils.tradeManager = originalTradeManager;
+            HavenoUtils.notificationService = originalNotificationService;
+        }
+    }
+
+    @Test
+    public void testFailedTradeWhoseWalletIsDeletedCompletesItsCleanupAtStartup() throws Exception {
+        Trade trade = mock(Trade.class);
+        when(trade.getId()).thenReturn("trade");
+        when(trade.isProtocolErrorHandlingScheduled()).thenReturn(true);
+        FailedTradesManager failedTrades = mock(FailedTradesManager.class);
+        when(failedTrades.getObservableList()).thenReturn(FXCollections.observableArrayList(trade));
+        TradeManager originalTradeManager = HavenoUtils.tradeManager;
+        CoreNotificationService originalNotificationService = HavenoUtils.notificationService;
+        try (MockedStatic<ThreadUtils> threads = mockStatic(ThreadUtils.class)) {
+            threads.when(() -> ThreadUtils.submitToPool(any(Runnable.class))).thenAnswer(invocation -> {
+                ((Runnable) invocation.getArgument(0)).run();
+                return null;
+            });
+            threads.when(() -> ThreadUtils.awaitTasks(any(), anyInt())).thenAnswer(invocation -> {
+                invocation.<Collection<Runnable>>getArgument(0).forEach(Runnable::run);
+                return null;
+            });
+            TradeManager manager = new TradeManager(mock(User.class, RETURNS_DEEP_STUBS), mock(KeyRing.class), null, null, null, null, null,
+                    mock(ClosedTradableManager.class), failedTrades, mock(P2PService.class), null, null, null, null, null, null,
+                    mock(ProcessModelServiceProvider.class, RETURNS_DEEP_STUBS), null, mock(PersistenceManager.class), null);
+            var initTask = TradeManager.class.getDeclaredMethod("getInitTradeTask", Trade.class, Set.class);
+            initTask.setAccessible(true);
+            var initWallets = TradeManager.class.getDeclaredMethod("initTradeWallets", List.class);
+            initWallets.setAccessible(true);
+
+            // the trade fails to initialize, which completes nothing while other trades are still being initialized
+            Set<Trade> skipped = new HashSet<>();
+            ((Runnable) initTask.invoke(manager, trade, skipped)).run();
+            verify(trade).setInitError(any());
+            assertEquals(Set.of(), skipped);
+            when(trade.getInitError()).thenReturn(new RuntimeException("Missing trade wallet"));
+
+            // a trade with its wallet keeps its scheduled cleanup, and an arbitrator keeps the record of a trade whose wallet it deleted
+            when(trade.walletExists()).thenReturn(true);
+            initWallets.invoke(manager, List.of(trade));
+            when(trade.walletExists()).thenReturn(false);
+            when(trade.isArbitrator()).thenReturn(true);
+            initWallets.invoke(manager, List.of(trade));
+            verify(trade, never()).maybeCompleteProtocolErrorCleanup();
+
+            // a trader's cleanup which deleted the wallet and did not finish is completed after all trades were initialized
+            when(trade.isArbitrator()).thenReturn(false);
+            initWallets.invoke(manager, List.of(trade));
+            verify(trade).maybeCompleteProtocolErrorCleanup();
         } finally {
             HavenoUtils.tradeManager = originalTradeManager;
             HavenoUtils.notificationService = originalNotificationService;
