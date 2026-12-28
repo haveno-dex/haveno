@@ -66,6 +66,7 @@ import haveno.desktop.util.Transitions;
 import java.awt.Taskbar;
 import java.math.BigInteger;
 import java.util.Date;
+import java.util.List;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import javafx.animation.Animation;
@@ -266,7 +267,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
 
         // add spacer to center the nav buttons when window is small
         Region rightSpacer = new Region();
-        HBox.setHgrow(rightSpacer, Priority.ALWAYS);
+        HBox.setHgrow(rightSpacer, Priority.SOMETIMES);
 
         HBox primaryNav = new HBox(getLogoPane(), marketButton, getNavigationSpacer(), buyButton, getNavigationSpacer(),
                 sellButton, getNavigationSpacer(), portfolioButtonWithBadge, getNavigationSpacer(), fundsButton, rightSpacer);
@@ -275,12 +276,24 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         primaryNav.getStyleClass().add("nav-primary");
         HBox.setHgrow(primaryNav, Priority.SOMETIMES);
 
-        HBox priceAndBalance = new HBox(marketPriceBox.second, getNavigationSeparator(), availableBalanceBox.second,
-                getNavigationSeparator(), pendingBalanceBox.second, getNavigationSeparator(), reservedBalanceBox.second);
+        // spare width goes to the tabs before the logo and the spacer
+        for (Node tab : List.of(marketButton, buyButton, sellButton, portfolioButtonWithBadge, fundsButton)) {
+            HBox.setHgrow(tab, Priority.ALWAYS);
+        }
 
-        priceAndBalance.setAlignment(Pos.CENTER);
+        HBox priceAndBalance = new HBox(marketPriceBox.second, getNavigationSeparator(), availableBalanceBox.second,
+                getNavigationSeparator(), pendingBalanceBox.second, getNavigationSeparator(), reservedBalanceBox.second) {
+            // spare width adds up to 6 px of left padding
+            @Override
+            protected double computeMaxWidth(double height) {
+                return prefWidth(height) + 6;
+            }
+        };
+
+        priceAndBalance.setAlignment(Pos.CENTER_RIGHT);
         priceAndBalance.setSpacing(12);
         priceAndBalance.getStyleClass().add("nav-price-balance");
+        HBox.setHgrow(priceAndBalance, Priority.ALWAYS);
 
         HBox navPane = new HBox(primaryNav, priceAndBalance) {{
             setLeftAnchor(this, 15d);
@@ -403,7 +416,7 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
 
         final HBox pane = new HBox(logo);
         pane.setAlignment(Pos.CENTER_LEFT);
-        HBox.setHgrow(pane, Priority.ALWAYS);
+        HBox.setHgrow(pane, Priority.SOMETIMES);
         pane.getStyleClass().add("nav-logo");
         return pane;
     }
@@ -965,6 +978,11 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         }
         StackPane container = new StackPane(button, dot) {
             @Override
+            protected double computeMaxWidth(double height) {
+                return button.maxWidth(height);
+            }
+
+            @Override
             protected void layoutChildren() {
                 super.layoutChildren();
                 button.layout();
@@ -975,7 +993,9 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
                     dot.setCenterY(bounds.getMinY());
                     if (badge != null) {
                         badge.autosize();
-                        badge.relocate(Math.round(bounds.getMaxX() + 3), Math.round(bounds.getMinY() - badge.getHeight() / 2 - 2));
+                        // the badge keeps its distance to the tab's edge whatever padding the tab has
+                        double sparePadding = (getWidth() - prefWidth(-1)) / 2;
+                        badge.relocate(Math.round(bounds.getMaxX() + sparePadding), Math.round(bounds.getMinY() - badge.getHeight() / 2 - 2));
                     }
                 }
             }
@@ -1052,6 +1072,12 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
             this.selectedProperty().addListener((ov, oldValue, newValue) -> this.setMouseTransparent(newValue));
 
             this.setOnAction(e -> navigation.navigateTo(MainView.class, viewClass));
+        }
+
+        // spare width in the top bar adds up to 3 px of padding on each side
+        @Override
+        protected double computeMaxWidth(double height) {
+            return prefWidth(height) + 6;
         }
 
     }
