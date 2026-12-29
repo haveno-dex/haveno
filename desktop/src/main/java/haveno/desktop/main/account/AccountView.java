@@ -31,6 +31,7 @@ import haveno.desktop.common.view.ViewLoader;
 import haveno.desktop.main.MainView;
 import haveno.desktop.main.account.content.backup.BackupView;
 import haveno.desktop.main.account.content.cryptoaccounts.CryptoAccountsView;
+import haveno.desktop.main.account.content.pairing.PairingView;
 import haveno.desktop.main.account.content.password.PasswordView;
 import haveno.desktop.main.account.content.seedwords.SeedWordsView;
 import haveno.desktop.main.account.content.traditionalaccounts.TraditionalAccountsView;
@@ -57,7 +58,7 @@ public class AccountView extends ActivatableView<TabPane, Void> {
 
     @FXML
     Tab traditionalAccountsTab, cryptoAccountsTab,
-            passwordTab, seedWordsTab, walletInfoTab, backupTab;
+            passwordTab, seedWordsTab, walletInfoTab, backupTab, pairingTab;
 
     private Navigation.Listener navigationListener;
     private ChangeListener<Tab> tabChangeListener;
@@ -94,6 +95,7 @@ public class AccountView extends ActivatableView<TabPane, Void> {
         seedWordsTab.setText(Res.get("account.menu.seedWords"));
         //walletInfoTab.setText(Res.get("account.menu.walletInfo"));
         backupTab.setText(Res.get("account.menu.backup"));
+        pairingTab.setText(Res.get("account.menu.pairing"));
 
         navigationListener = (viewPath, data) -> {
             if (viewPath.size() == 3 && viewPath.indexOf(AccountView.class) == 1) {
@@ -162,6 +164,8 @@ public class AccountView extends ActivatableView<TabPane, Void> {
                 navigation.navigateTo(MainView.class, AccountView.class, WalletInfoView.class);
             } else if (newValue == backupTab && selectedTab != backupTab) {
                 navigation.navigateTo(MainView.class, AccountView.class, BackupView.class);
+            } else if (newValue == pairingTab && selectedTab != pairingTab) {
+                navigation.navigateTo(MainView.class, AccountView.class, PairingView.class);
             }
         };
 
@@ -252,6 +256,8 @@ public class AccountView extends ActivatableView<TabPane, Void> {
                 navigation.navigateTo(MainView.class, AccountView.class, WalletInfoView.class);
             else if (root.getSelectionModel().getSelectedItem() == backupTab)
                 navigation.navigateTo(MainView.class, AccountView.class, BackupView.class);
+            else if (root.getSelectionModel().getSelectedItem() == pairingTab)
+                navigation.navigateTo(MainView.class, AccountView.class, PairingView.class);
             else
                 navigation.navigateTo(MainView.class, AccountView.class, TraditionalAccountsView.class);
         }
@@ -306,6 +312,8 @@ public class AccountView extends ActivatableView<TabPane, Void> {
             selectedTab = walletInfoTab;
         } else if (view instanceof BackupView) {
             selectedTab = backupTab;
+        } else if (view instanceof PairingView) {
+            selectedTab = pairingTab;
         } else {
             throw new IllegalArgumentException("View not supported: " + view);
         }

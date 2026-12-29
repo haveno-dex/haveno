@@ -125,7 +125,8 @@ public class GrpcServiceRateMeteringConfig {
             for (Map<String, GrpcCallRateMeter> methodToRateMeterMap : grpcServiceConfig.get().methodRateMeters) {
                 Map.Entry<String, GrpcCallRateMeter> entry = methodToRateMeterMap.entrySet().stream().findFirst().orElseThrow(()
                         -> new IllegalStateException("Gson deserialized a method rate meter configuration into an empty map."));
-                serviceCallRateMeters.put(entry.getKey(), entry.getValue());
+                GrpcCallRateMeter meter = entry.getValue(); // each interceptor counts on a meter of its own
+                serviceCallRateMeters.put(entry.getKey(), new GrpcCallRateMeter(meter.getAllowedCallsPerTimeWindow(), meter.getTimeUnit(), meter.getNumTimeUnits()));
             }
             return Optional.of(new CallRateMeteringInterceptor(serviceCallRateMeters));
         } else {

@@ -35,6 +35,7 @@ import haveno.core.user.StartupSettings;
 import haveno.core.xmr.nodes.XmrNodes;
 import haveno.core.xmr.wallet.XmrWalletService;
 import haveno.daemon.grpc.GrpcServer;
+import haveno.daemon.grpc.PairingService;
 import haveno.desktop.common.UITimer;
 import haveno.desktop.common.view.guice.InjectorViewFactory;
 import haveno.desktop.setup.DesktopPersistedDataHost;
@@ -52,6 +53,7 @@ public class HavenoAppMain extends HavenoExecutable {
     private HavenoApp application;
     private StartupWizard.Result startupWizardResult;
     private volatile GrpcServer grpcServer;
+    private volatile PairingService pairingService;
 
     public HavenoAppMain() {
         super("Haveno Desktop", "haveno-desktop", HavenoExecutable.DEFAULT_APP_NAME, Version.VERSION);
@@ -196,16 +198,21 @@ public class HavenoAppMain extends HavenoExecutable {
         application.startApplication(this::onApplicationStarted);
     }
 
-    // serve the api next to the ui if asked to, once the account is open and its data is read
+    // serve the api next to the ui if asked to or to a paired device, once the account is open and its data is read
     private void startApiServer() {
-        if (isReadOnly || !config.desktopApi) return;
-        grpcServer = injector.getInstance(GrpcServer.class);
-        grpcServer.start();
+        if (isReadOnly) return;
+        if (config.desktopApi) {
+            grpcServer = injector.getInstance(GrpcServer.class);
+            grpcServer.start();
+        }
+        pairingService = injector.getInstance(PairingService.class);
+        pairingService.start();
     }
 
     @Override
     public void gracefulShutDown(ResultHandler resultHandler, boolean systemExit) {
         if (grpcServer != null) grpcServer.shutdown(); // stop accepting api calls first
+        if (pairingService != null) pairingService.stop();
         super.gracefulShutDown(resultHandler, systemExit);
     }
 

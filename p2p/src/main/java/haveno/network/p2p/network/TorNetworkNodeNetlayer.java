@@ -4,6 +4,7 @@ import haveno.common.Timer;
 import haveno.network.p2p.NodeAddress;
 
 import haveno.common.UserThread;
+import haveno.common.file.FileUtil;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.proto.network.NetworkProtoResolver;
 import haveno.common.util.SingleThreadExecutorUtils;
@@ -22,7 +23,9 @@ import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.Socket;
 
+import java.io.File;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.HashMap;
@@ -243,6 +246,10 @@ public class TorNetworkNodeNetlayer extends TorNetworkNode {
      * port, starting tor if needed. Completes with the onion hostname once tor has accepted it.
      */
     public CompletableFuture<String> publishHiddenService(String name, int port) {
+        return publishHiddenService(name, port, port);
+    }
+
+    public CompletableFuture<String> publishHiddenService(String name, int port, int localPort) {
         CompletableFuture<String> result = new CompletableFuture<>();
         try {
             executor.submit(() -> {
@@ -251,10 +258,10 @@ public class TorNetworkNodeNetlayer extends TorNetworkNode {
                     HsContainer hs;
                     synchronized (torLock) { // exclude shut down while the service is added
                         if (isShutDownStarted) throw new IllegalStateException("Shut down started while publishing hidden service");
-                        hs = tor.publishHiddenService(torMode.getHiddenServiceDirectory(name), port, port);
+                        hs = tor.publishHiddenService(torMode.getHiddenServiceDirectory(name), port, localPort);
                     }
                     hs.getHandler().attachHSReadyListener(hs.getHostname(), () -> {
-                        log.info("Hidden service {}:{} published", hs.getHostname(), port);
+                        log.info("Hidden service {} published on port {}", name, port); // not the hostname, which is half of a pairing code
                         return null;
                     });
                     result.complete(hs.getHostname());
@@ -266,6 +273,39 @@ public class TorNetworkNodeNetlayer extends TorNetworkNode {
             result.completeExceptionally(e);
         }
         return result;
+    }
+
+    /**
+     * Removes an additional hidden service from tor. Its key stays, so publishing it again gives the same hostname.
+     */
+    public CompletableFuture<Void> unpublishHiddenService(String hostname) {
+        CompletableFuture<Void> result = new CompletableFuture<>();
+        try {
+            executor.submit(() -> {
+                try {
+                    synchronized (torLock) {
+                        if (tor != null) tor.unpublishHiddenService(hostname);
+                    }
+                    result.complete(null);
+                } catch (Throwable t) {
+                    result.completeExceptionally(t);
+                }
+            });
+        } catch (RejectedExecutionException e) {
+            result.completeExceptionally(e);
+        }
+        return result;
+    }
+
+    /**
+     * Deletes the key of an additional hidden service, so that publishing it again gives a new hostname.
+     */
+    public void deleteHiddenServiceKey(String name) {
+        try {
+            FileUtil.deleteDirectory(new File(new File(torMode.torDir, TorMode.HIDDEN_SERVICE_DIRECTORY), name), null, false);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     // starts tor on first use so the p2p and any additional hidden services share one instance

@@ -49,7 +49,11 @@ public class PasswordAuthInterceptor implements ServerInterceptor {
 
     @Inject
     public PasswordAuthInterceptor(Config config) {
-        this(config.apiPassword, new GrpcCallRateMeter(5, TimeUnit.MINUTES));
+        this(config.apiPassword);
+    }
+
+    public PasswordAuthInterceptor(String password) {
+        this(password, new GrpcCallRateMeter(5, TimeUnit.MINUTES));
     }
 
     PasswordAuthInterceptor(String password, GrpcCallRateMeter failedAuthenticationRateMeter) {
