@@ -21,6 +21,7 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import haveno.asset.Asset;
 import haveno.asset.AssetRegistry;
+import haveno.common.UserThread;
 import static haveno.common.config.Config.baseCurrencyNetwork;
 import haveno.core.account.witness.AccountAgeWitnessService;
 import haveno.core.api.model.PaymentAccountForm;
@@ -80,7 +81,8 @@ public class CorePaymentAccountsService {
             CryptoCurrencyAccount cryptoAccount = (CryptoCurrencyAccount) paymentAccount;
             verifyCryptoCurrencyAddress(cryptoAccount.getSingleTradeCurrency().getCode(), cryptoAccount.getAddress());
         }
-        user.addPaymentAccountIfNotExists(paymentAccount);
+        paymentAccount.onPersistChanges(); // the desktop reverts an account to this state when its form is left
+        UserThread.await(() -> user.addPaymentAccountIfNotExists(paymentAccount)); // the accounts are observed on the user thread
         accountAgeWitnessService.publishMyAccountAgeWitness(paymentAccount.getPaymentAccountPayload());
         log.info("Saved payment account with id {} and payment method {}.",
                 paymentAccount.getId(),
@@ -151,7 +153,8 @@ public class CorePaymentAccountsService {
         cryptoCurrencyAccount.setAddress(address);
         Optional<CryptoCurrency> cryptoCurrency = getCryptoCurrency(currencyCode.toUpperCase(Locale.ROOT));
         cryptoCurrency.ifPresent(cryptoCurrencyAccount::setSingleTradeCurrency);
-        user.addPaymentAccount(cryptoCurrencyAccount);
+        cryptoCurrencyAccount.onPersistChanges();
+        UserThread.await(() -> user.addPaymentAccount(cryptoCurrencyAccount));
         log.info("Saved crypto payment account with id {} and payment method {}.",
                 cryptoCurrencyAccount.getId(),
                 cryptoCurrencyAccount.getPaymentAccountPayload().getPaymentMethodId());
@@ -162,7 +165,7 @@ public class CorePaymentAccountsService {
         accountService.checkAccountOpen();
         PaymentAccount paymentAccount = getPaymentAccount(paymentAccountId);
         if (paymentAccount == null) throw new IllegalArgumentException(format("Payment account with id %s not found", paymentAccountId));
-        user.removePaymentAccount(paymentAccount);
+        UserThread.await(() -> user.removePaymentAccount(paymentAccount));
         log.info("Deleted payment account with id {} and payment method {}.",
                 paymentAccount.getId(),
                 paymentAccount.getPaymentAccountPayload().getPaymentMethodId());

@@ -905,6 +905,10 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         return openOffer.isAvailable() || openOffer.isReserved() || openOffer.isCanceled();
     }
 
+    public boolean isInEditMode(OpenOffer openOffer) {
+        return offersToBeEdited.get(openOffer.getId()) == openOffer;
+    }
+
     public void editOpenOfferStart(OpenOffer openOffer,
                                    ResultHandler resultHandler,
                                    ErrorMessageHandler errorMessageHandler) {

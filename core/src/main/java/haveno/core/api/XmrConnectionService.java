@@ -856,7 +856,7 @@ public final class XmrConnectionService {
 
     public boolean getAutoSwitch() {
         accountService.checkAccountOpen();
-        return connectionList.getAutoSwitch();
+        return isAutoSwitch();
     }
 
     public boolean isConnectionLocalHost() {

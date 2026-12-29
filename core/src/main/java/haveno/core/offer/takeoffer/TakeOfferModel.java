@@ -106,7 +106,7 @@ public class TakeOfferModel implements Model {
         calculateTotalToPay();
         offer.resetState();
 
-        priceFeedService.setCurrencyCode(offer.getCounterCurrencyCode());
+        if (HavenoUtils.isDaemon()) priceFeedService.setCurrencyCode(offer.getCounterCurrencyCode()); // the desktop selects its own currency
     }
 
     @Override

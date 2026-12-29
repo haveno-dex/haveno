@@ -24,6 +24,7 @@ import haveno.common.crypto.IncorrectPasswordException;
 import haveno.common.handlers.ResultHandler;
 import haveno.common.persistence.PersistenceManager;
 import haveno.core.api.AccountServiceListener;
+import haveno.core.api.CoreContext;
 import haveno.core.app.ConsoleInput;
 import haveno.core.app.CoreModule;
 import haveno.core.app.HavenoHeadlessAppMain;
@@ -156,6 +157,7 @@ public class HavenoDaemonMain extends HavenoHeadlessAppMain {
         CompletableFuture<Boolean> opened = super.loginAccount();
 
         // Start rpc server in case login is coming in from rpc
+        injector.getInstance(CoreContext.class).setApiUser(true); // the api is the daemon's only user
         grpcServer = injector.getInstance(GrpcServer.class);
 
         CompletableFuture<Boolean> inputResult = new CompletableFuture<Boolean>();

@@ -23,7 +23,7 @@ import haveno.common.ThreadUtils;
 import haveno.common.config.Config;
 import haveno.core.api.AccountServiceListener;
 import haveno.core.api.CoreAccountService;
-import haveno.core.api.CoreContext;
+import haveno.daemon.grpc.interceptor.DesktopCallInterceptor;
 import haveno.daemon.grpc.interceptor.PasswordAuthInterceptor;
 import haveno.network.p2p.network.NetworkNode;
 import haveno.network.p2p.network.SetupListener;
@@ -56,10 +56,10 @@ public class GrpcServer {
     private volatile boolean isShutDownStarted;
 
     @Inject
-    public GrpcServer(CoreContext coreContext,
-                      Config config,
+    public GrpcServer(Config config,
                       CoreAccountService coreAccountService,
                       NetworkNode networkNode,
+                      DesktopCallInterceptor desktopCallInterceptor,
                       PasswordAuthInterceptor passwordAuthInterceptor,
                       GrpcAccountService accountService,
                       GrpcDisputeAgentsService disputeAgentsService,
@@ -85,6 +85,7 @@ public class GrpcServer {
         this.networkNode = networkNode;
         this.server = NettyServerBuilder.forAddress(new InetSocketAddress(config.apiBindAddress, config.apiPort))
                 .addService(shutdownService)
+                .intercept(desktopCallInterceptor) // runs after the password check, interceptors run in reverse order
                 .intercept(passwordAuthInterceptor)
                 .addService(interceptForward(accountService, config.disableRateLimits ? interceptors() : accountService.interceptors()))
                 .addService(interceptForward(disputeAgentsService, config.disableRateLimits ? interceptors() : disputeAgentsService.interceptors()))
@@ -101,8 +102,6 @@ public class GrpcServer {
                 .addService(interceptForward(moneroConnectionsService, config.disableRateLimits ? interceptors() : moneroConnectionsService.interceptors()))
                 .addService(interceptForward(moneroNodeService, config.disableRateLimits ? interceptors() :  moneroNodeService.interceptors()))
                 .build();
-
-        coreContext.setApiUser(true);
     }
 
     private ServerInterceptor[] interceptors() {

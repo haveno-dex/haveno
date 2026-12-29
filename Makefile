@@ -267,7 +267,6 @@ arbitrator-desktop-local:
 		--useDevPrivilegeKeys=true \
 		--nodePort=4444 \
 		--appName=haveno-XMR_LOCAL_arbitrator \
-		--apiPassword=apitest \
 		--apiPort=9998 \
 	    --xmrNode=http://127.0.0.1:48081 \
 
@@ -292,7 +291,6 @@ arbitrator2-desktop-local:
 		--useDevPrivilegeKeys=true \
 		--nodePort=7777 \
 		--appName=haveno-XMR_LOCAL_arbitrator2 \
-		--apiPassword=apitest \
 		--apiPort=10001 \
 	    --xmrNode=http://127.0.0.1:48081 \
 
@@ -316,7 +314,6 @@ user1-desktop-local:
 		--useDevPrivilegeKeys=true \
 		--nodePort=5555 \
 		--appName=haveno-XMR_LOCAL_user1 \
-		--apiPassword=apitest \
 		--apiPort=9999 \
 		--walletRpcBindPort=38091 \
 		--logLevel=info \
@@ -328,7 +325,6 @@ user2-desktop-local:
 		--useDevPrivilegeKeys=true \
 		--nodePort=6666 \
 		--appName=haveno-XMR_LOCAL_user2 \
-		--apiPassword=apitest \
 		--apiPort=10000 \
 		--walletRpcBindPort=38092 \
 
@@ -352,7 +348,6 @@ user3-desktop-local:
 		--useDevPrivilegeKeys=true \
 		--nodePort=7778 \
 		--appName=haveno-XMR_LOCAL_user3 \
-		--apiPassword=apitest \
 		--apiPort=10002 \
 		--walletRpcBindPort=38093 \
 
@@ -424,7 +419,6 @@ arbitrator-desktop-stagenet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=haveno-XMR_STAGENET_arbitrator \
-		--apiPassword=apitest \
 		--apiPort=3200 \
 		--xmrNode=http://127.0.0.1:38081 \
 
@@ -447,7 +441,6 @@ user1-desktop-stagenet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=haveno-XMR_STAGENET_user1 \
-		--apiPassword=apitest \
 		--apiPort=3201 \
 
 user2-daemon-stagenet:
@@ -469,7 +462,6 @@ user2-desktop-stagenet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=haveno-XMR_STAGENET_user2 \
-		--apiPassword=apitest \
 		--apiPort=3202 \
 
 user3-desktop-stagenet:
@@ -479,7 +471,6 @@ user3-desktop-stagenet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=haveno-XMR_STAGENET_user3 \
-		--apiPassword=apitest \
 		--apiPort=3203 \
 
 haveno-desktop-stagenet:
@@ -489,7 +480,6 @@ haveno-desktop-stagenet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=Haveno \
-		--apiPassword=apitest \
 		--apiPort=3204 \
 
 haveno-daemon-stagenet:
@@ -555,7 +545,6 @@ arbitrator-desktop-mainnet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=haveno-XMR_MAINNET_arbitrator \
-		--apiPassword=apitest \
 		--apiPort=1200 \
 		--xmrNode=http://127.0.0.1:18081 \
 
@@ -579,7 +568,6 @@ arbitrator2-desktop-mainnet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=haveno-XMR_MAINNET_arbitrator2 \
-		--apiPassword=apitest \
 		--apiPort=1205 \
 		--xmrNode=http://127.0.0.1:18081 \
 
@@ -602,7 +590,6 @@ haveno-desktop-mainnet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=Haveno \
-		--apiPassword=apitest \
 		--apiPort=1201 \
 		--ignoreLocalXmrNode=false \
 
@@ -631,7 +618,6 @@ user1-desktop-mainnet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=haveno-XMR_MAINNET_user1 \
-		--apiPassword=apitest \
 		--apiPort=1202 \
 		--ignoreLocalXmrNode=false \
 
@@ -655,7 +641,6 @@ user2-desktop-mainnet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=haveno-XMR_MAINNET_user2 \
-		--apiPassword=apitest \
 		--apiPort=1203 \
 		--ignoreLocalXmrNode=false \
 
@@ -666,7 +651,6 @@ user3-desktop-mainnet:
 		--useDevPrivilegeKeys=false \
 		--nodePort=9999 \
 		--appName=haveno-XMR_MAINNET_user3 \
-		--apiPassword=apitest \
 		--apiPort=1204 \
 		--ignoreLocalXmrNode=false \
 

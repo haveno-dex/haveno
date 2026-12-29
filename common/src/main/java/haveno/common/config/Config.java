@@ -125,6 +125,7 @@ public class Config {
     public static final String API_HIDDEN_SERVICE = "apiHiddenService";
     public static final String API_HIDDEN_SERVICE_BEFORE_LOGIN = "apiHiddenServiceBeforeLogin";
     public static final String API_HIDDEN_SERVICE_PORT = "apiHiddenServicePort";
+    public static final String DESKTOP_API = "desktopApi";
     public static final String PREVENT_PERIODIC_SHUTDOWN_AT_SEED_NODE = "preventPeriodicShutdownAtSeedNode";
     public static final String REPUBLISH_MAILBOX_ENTRIES = "republishMailboxEntries";
     public static final String LEGACY_FEE_DATAMAP = "dataMap";
@@ -235,6 +236,7 @@ public class Config {
     public final boolean apiHiddenService;
     public final boolean apiHiddenServiceBeforeLogin;
     public final int apiHiddenServicePort;
+    public final boolean desktopApi;
     public final boolean preventPeriodicShutdownAtSeedNode;
     public final boolean republishMailboxEntries;
     public final boolean bypassMempoolValidation;
@@ -721,6 +723,12 @@ public class Config {
                         .ofType(Integer.class)
                         .describedAs("port");
 
+        ArgumentAcceptingOptionSpec<Boolean> desktopApiOpt =
+                parser.accepts(DESKTOP_API, "Serve the gRPC API from the desktop application, next to its user interface")
+                        .withRequiredArg()
+                        .ofType(boolean.class)
+                        .defaultsTo(false);
+
         ArgumentAcceptingOptionSpec<Boolean> preventPeriodicShutdownAtSeedNodeOpt =
                 parser.accepts(PREVENT_PERIODIC_SHUTDOWN_AT_SEED_NODE,
                         "Prevents periodic shutdown at seed nodes")
@@ -894,6 +902,7 @@ public class Config {
             this.apiHiddenService = options.valueOf(apiHiddenServiceOpt);
             this.apiHiddenServiceBeforeLogin = options.valueOf(apiHiddenServiceBeforeLoginOpt);
             this.apiHiddenServicePort = options.has(apiHiddenServicePortOpt) ? options.valueOf(apiHiddenServicePortOpt) : apiPort;
+            this.desktopApi = options.valueOf(desktopApiOpt);
             this.preventPeriodicShutdownAtSeedNode = options.valueOf(preventPeriodicShutdownAtSeedNodeOpt);
             this.republishMailboxEntries = options.valueOf(republishMailboxEntriesOpt);
             this.bypassMempoolValidation = options.valueOf(bypassMempoolValidationOpt);
