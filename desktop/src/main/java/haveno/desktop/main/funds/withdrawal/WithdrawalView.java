@@ -213,7 +213,10 @@ public class WithdrawalView extends ActivatableView<StackPane, Void> {
         Label maxLink = new AutoTooltipLabel(Res.get("funds.withdrawal.max"));
         maxLink.getStyleClass().add("send-max-link");
         maxLink.setCursor(Cursor.HAND);
-        maxLink.setOnMouseClicked(e -> onMax());
+        maxLink.setOnMouseClicked(e -> {
+            onMax();
+            if (amountField.isFocused()) maxLink.requestFocus(); // leave the amount field, which selects the max when focused
+        });
         HBox amountRow = new HBox(10, amountField, currencyToggle, maxLink);
         amountRow.setAlignment(Pos.CENTER_LEFT);
         amountFeedbackLabel = new AutoTooltipLabel();
@@ -341,7 +344,6 @@ public class WithdrawalView extends ActivatableView<StackPane, Void> {
 
     private void onMax() {
         amountField.setText(Res.get("funds.withdrawal.max")); // the amount is known once the wallet creates the txs
-        amountField.selectAll();
         sendMax = true; // after setText, so the text listener can't clear it while the field has focus
         updateAmountFeedback(false);
         updateSendButtonState();
