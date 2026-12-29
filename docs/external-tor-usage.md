@@ -227,6 +227,8 @@ Users are encouraged to experiment with options before use to determine which op
 
   Outbound connections use the SOCKS port reported by the `tor` at `--torControlPort` (the first `SocksPort` if there are several, which must be a TCP listener), or port 9050 on `--torControlHost` (default `127.0.0.1`) when no control port is given
 
+  Haveno listens for the Onion Service at `--nodePort` on every network interface, so keep that port closed to everything but `tor`, for example with a firewall
+
 * Expected Input Format:
 
   `<String>`
