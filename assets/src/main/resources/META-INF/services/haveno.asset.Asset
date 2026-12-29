@@ -9,6 +9,7 @@ haveno.asset.coins.Dogecoin
 haveno.asset.coins.Ether
 haveno.asset.coins.Litecoin
 haveno.asset.coins.Monero
+haveno.asset.coins.Nano
 haveno.asset.coins.Ripple
 haveno.asset.coins.Solana
 haveno.asset.coins.Tron

@@ -373,6 +373,10 @@
     -fx-image: url("../../images/zec_logo.png");
 }
 
+#image-xno-logo {
+    -fx-image: url("../../images/xno_logo.png");
+}
+
 #image-dark-mode-toggle {
     -fx-image: url("../../images/dark_mode_toggle.png");   
 }
