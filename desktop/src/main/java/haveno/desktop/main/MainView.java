@@ -43,6 +43,7 @@ import haveno.desktop.components.AutoTooltipButton;
 import haveno.desktop.components.AutoTooltipLabel;
 import haveno.desktop.components.AutoTooltipToggleButton;
 import haveno.desktop.components.BusyAnimation;
+import haveno.desktop.components.TooltipUtil;
 import haveno.desktop.main.account.AccountView;
 import haveno.desktop.main.funds.FundsView;
 import haveno.desktop.main.funds.deposit.DepositView;
@@ -65,6 +66,7 @@ import haveno.desktop.util.GUIUtil;
 import haveno.desktop.util.Transitions;
 import java.awt.Taskbar;
 import java.math.BigInteger;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.function.Consumer;
@@ -98,6 +100,8 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ProgressBar;
 import javafx.scene.control.Separator;
+import javafx.scene.control.SkinBase;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.control.Tooltip;
@@ -105,6 +109,7 @@ import javafx.scene.control.skin.ComboBoxListViewSkin;
 import javafx.scene.image.ImageView;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.AnchorPane;
 import static javafx.scene.layout.AnchorPane.setBottomAnchor;
 import static javafx.scene.layout.AnchorPane.setLeftAnchor;
@@ -321,13 +326,27 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         secondaryNavContainer.setPickOnBounds(false);
         secondaryNavContainer.getChildren().add(secondaryNav);
 
-        AnchorPane contentContainer = new AnchorPane() {{
-            getStyleClass().add("content-pane");
-            setLeftAnchor(this, 0d);
-            setRightAnchor(this, 0d);
-            setTopAnchor(this, 68d);
-            setBottomAnchor(this, 0d);
-        }};
+        AnchorPane contentContainer = new AnchorPane() {
+            {
+                getStyleClass().add("content-pane");
+                setLeftAnchor(this, 0d);
+                setRightAnchor(this, 0d);
+                setTopAnchor(this, 68d);
+                setBottomAnchor(this, 0d);
+
+                // a tab label that is cut short shows its full text on hover
+                addEventFilter(MouseEvent.MOUSE_ENTERED_TARGET, e -> {
+                    if (e.getTarget() instanceof Label label && label.getStyleClass().contains("tab-label") && label.getSkin() instanceof SkinBase<?> skin) TooltipUtil.showTooltipIfTruncated(skin, label);
+                });
+            }
+
+            // a view's tab row ends where the secondary navigation begins
+            @Override
+            protected void layoutChildren() {
+                if (!getChildren().isEmpty() && getChildren().get(0) instanceof TabPane tabPane) fitTabs(tabPane, getWidth() - secondaryNav.prefWidth(-1));
+                super.layoutChildren();
+            }
+        };
 
         AnchorPane applicationContainer = new AnchorPane(contentContainer, navPane, secondaryNavContainer) {{
             setId("application-container");
@@ -1047,6 +1066,23 @@ public class MainView extends InitializableView<StackPane, MainViewModel>  {
         buttonWithBadge.setPosition(Pos.TOP_RIGHT);
         buttonWithBadge.setMinHeight(34);
         buttonWithBadge.setMaxHeight(34);
+    }
+
+    // caps the tab width so that the tab row fits the given width, which cuts the longest labels first
+    private static void fitTabs(TabPane tabPane, double width) {
+        List<Node> parts = tabPane.getChildrenUnmodifiable(); // the skin adds its header last
+        if (parts.isEmpty() || !(parts.get(parts.size() - 1).lookup(".headers-region") instanceof Region headers)) return;
+        tabPane.setTabMaxWidth(Double.MAX_VALUE); // the tabs are measured in full
+        double[] widths = headers.lookupAll(".tab").stream().map(Region.class::cast)
+                .mapToDouble(tab -> tab.prefWidth(-1) - tab.snappedLeftInset() - tab.snappedRightInset()).sorted().toArray();
+        double room = width - headers.getTranslateX() - headers.prefWidth(-1) + Arrays.stream(widths).sum(); // what the tabs' contents share
+        for (int i = 0; i < widths.length; i++) {
+            if (widths[i] * (widths.length - i) > room) {
+                tabPane.setTabMaxWidth(Math.floor(room / (widths.length - i)) - 1); // the skin rounds the cap up to a whole pixel
+                return;
+            }
+            room -= widths[i];
+        }
     }
 
     private class NavButton extends AutoTooltipToggleButton {
