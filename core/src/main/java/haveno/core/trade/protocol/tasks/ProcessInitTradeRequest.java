@@ -136,10 +136,10 @@ public class ProcessInitTradeRequest extends TradeTask {
             else if (trade instanceof TakerTrade) {
                 if (request.getTradeAmount() != trade.getAmount().longValueExact()) throw new RuntimeException("Trade amount does not match request's trade amount");
 
-                // adopt the arbitrator's final trade price if within tolerance
+                // adopt the arbitrator's final trade price until the contract is created, if within tolerance
                 try {
                     offer.verifyTradePrice(request.getTradePrice(), true);
-                    trade.setPrice(request.getTradePrice());
+                    if (trade.getContract() == null) trade.setPrice(request.getTradePrice());
                 } catch (TradePriceOutOfToleranceException e) {
                     failed(e.getMessage());
                     return;

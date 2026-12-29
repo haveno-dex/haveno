@@ -77,8 +77,8 @@ public class ProcessInitMultisigRequest extends TradeTask {
             trade.getProcessModel().setTradeFeeAddress(HavenoUtils.getGlobalTradeFeeAddress());
           }
 
-          // adopt arbitrator's final trade price, verifying it is within tolerance of our price
-          if (sender == trade.getArbitrator() && request.getTradePrice() > 0 && request.getTradePrice() != trade.getPrice().getValue()) {
+          // adopt arbitrator's final trade price until the contract is created, verifying it is within tolerance of our price
+          if (sender == trade.getArbitrator() && trade.getContract() == null && request.getTradePrice() > 0 && request.getTradePrice() != trade.getPrice().getValue()) {
             try {
               trade.getOffer().verifyTradePrice(request.getTradePrice(), true);
               processModel.getTradeManager().setTradePrice(trade, request.getTradePrice());
