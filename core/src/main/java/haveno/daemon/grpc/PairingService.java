@@ -17,6 +17,7 @@
 
 package haveno.daemon.grpc;
 
+import com.google.common.io.BaseEncoding;
 import com.google.inject.Inject;
 import com.google.inject.Provider;
 import com.google.inject.Singleton;
@@ -36,10 +37,12 @@ import java.util.concurrent.CompletableFuture;
 import javafx.beans.property.ReadOnlyStringProperty;
 import javafx.beans.property.ReadOnlyStringWrapper;
 import lombok.extern.slf4j.Slf4j;
+import org.bouncycastle.crypto.params.X25519PrivateKeyParameters;
 
 /**
  * Pairs a mobile app with this application: serves the api as gRPC-Web at an onion address of its own,
- * under a password of its own. The address and the password are what the app scans.
+ * under a password of its own. The address and the password are what the app scans, with a client key
+ * if tor is to serve the address only to the phones which hold one.
  */
 @Singleton
 @Slf4j
@@ -47,6 +50,7 @@ public class PairingService {
 
     public static final int PORT = 2134; // the onion port the mobile apps connect to
     private static final String NAME = "pairing";
+    private static final BaseEncoding BASE32 = BaseEncoding.base32().omitPadding(); // as tor reads keys
 
     private final Preferences preferences;
     private final Provider<GrpcServer> grpcServer;
@@ -79,6 +83,11 @@ public class PairingService {
         return preferences.getPairingPassword();
     }
 
+    // an x25519 private key, empty if tor asks none of a phone
+    public String getClientKey() {
+        return preferences.getPairingClientKey();
+    }
+
     // the onion address, once it is published
     public ReadOnlyStringProperty addressProperty() {
         return address.getReadOnlyProperty();
@@ -88,15 +97,17 @@ public class PairingService {
         return errorMessage.getReadOnlyProperty();
     }
 
-    public void enable() {
-        preferences.setPairingPassword(Utilities.bytesAsHexString(CryptoUtils.getRandomBytes(16)));
+    public void enable(boolean clientKeyRequired) {
+        if (isEnabled()) return; // the code which is served stays
+        String clientKey = clientKeyRequired ? BASE32.encode(CryptoUtils.getRandomBytes(32)) : "";
+        preferences.setPairingSecrets(Utilities.bytesAsHexString(CryptoUtils.getRandomBytes(16)), clientKey);
         start();
     }
 
-    // the key goes first, so the next code gets an address which no phone paired before can reach
+    // the key of the address goes first, so the next code gets an address which no phone paired before can reach
     public synchronized void disable() {
         if (isAvailable()) ((TorNetworkNodeNetlayer) networkNode).deleteHiddenServiceKey(NAME);
-        preferences.setPairingPassword("");
+        preferences.setPairingSecrets("", "");
         stop();
     }
 
@@ -106,7 +117,7 @@ public class PairingService {
             server = grpcServer.get().buildInProcessServer(NAME, getPassword()).start();
             channel = InProcessChannelBuilder.forName(NAME).build();
             proxy = new GrpcWebProxy(channel);
-            publish(proxy, proxy.start());
+            publish(proxy, proxy.start(), toPublicKey(getClientKey()));
         } catch (IOException | RuntimeException e) {
             log.error("Error starting pairing", e);
             stop();
@@ -133,13 +144,13 @@ public class PairingService {
     }
 
     // waits for tor, which starts with the p2p network and its persisted settings
-    private synchronized void publish(GrpcWebProxy proxy, int localPort) {
+    private synchronized void publish(GrpcWebProxy proxy, int localPort, String clientKey) {
         if (proxy != this.proxy) return; // stopped meanwhile
         if (networkNode.getNodeAddress() == null) {
             networkNode.addSetupListener(new SetupListener() {
                 @Override
                 public void onTorNodeReady() {
-                    publish(proxy, localPort);
+                    publish(proxy, localPort, clientKey);
                 }
 
                 @Override
@@ -149,7 +160,7 @@ public class PairingService {
             return;
         }
         // the same address cannot be published before its last removal is done
-        publication = unpublished.thenCompose(v -> ((TorNetworkNodeNetlayer) networkNode).publishHiddenService(NAME, PORT, localPort));
+        publication = unpublished.thenCompose(v -> ((TorNetworkNodeNetlayer) networkNode).publishHiddenService(NAME, PORT, localPort, clientKey));
         publication.whenComplete((hostname, e) -> UserThread.execute(() -> {
             synchronized (this) {
                 if (proxy != this.proxy) return;
@@ -162,6 +173,12 @@ public class PairingService {
                 }
             }
         }));
+    }
+
+    // the public half of a client key, which is what tor is given, or null without a key
+    static String toPublicKey(String clientKey) {
+        if (clientKey.isEmpty()) return null;
+        return BASE32.encode(new X25519PrivateKeyParameters(BASE32.decode(clientKey)).generatePublicKey().getEncoded());
     }
 
     // the message of the cause, without the wrapper of a future or of the injector

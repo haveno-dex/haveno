@@ -160,6 +160,7 @@ public final class PreferencesPayload implements PersistableEnvelope {
     private int repeatNotificationSoundSeconds = 3600;
     private boolean autoCompleteTrades;
     private String pairingPassword = "";
+    private String pairingClientKey = "";
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Constructor
@@ -240,7 +241,8 @@ public final class PreferencesPayload implements PersistableEnvelope {
                 .setTacAcceptedVersion(tacAcceptedVersion)
                 .setRepeatNotificationSoundSeconds(repeatNotificationSoundSeconds)
                 .setAutoCompleteTrades(autoCompleteTrades)
-                .setPairingPassword(pairingPassword);
+                .setPairingPassword(pairingPassword)
+                .setPairingClientKey(pairingClientKey);
 
         Optional.ofNullable(backupDirectory).ifPresent(builder::setBackupDirectory);
         Optional.ofNullable(preferredTradeCurrency).ifPresent(e -> builder.setPreferredTradeCurrency((protobuf.TradeCurrency) e.toProtoMessage()));
@@ -371,7 +373,8 @@ public final class PreferencesPayload implements PersistableEnvelope {
                 proto.getTacAcceptedVersion(),
                 proto.getRepeatNotificationSoundSeconds(),
                 proto.getAutoCompleteTrades(),
-                proto.getPairingPassword()
+                proto.getPairingPassword(),
+                proto.getPairingClientKey()
         );
     }
 }

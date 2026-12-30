@@ -246,10 +246,11 @@ public class TorNetworkNodeNetlayer extends TorNetworkNode {
      * port, starting tor if needed. Completes with the onion hostname once tor has accepted it.
      */
     public CompletableFuture<String> publishHiddenService(String name, int port) {
-        return publishHiddenService(name, port, port);
+        return publishHiddenService(name, port, port, null);
     }
 
-    public CompletableFuture<String> publishHiddenService(String name, int port, int localPort) {
+    // with a client key, an x25519 public key in base32, tor serves only the client which holds its private key
+    public CompletableFuture<String> publishHiddenService(String name, int port, int localPort, @Nullable String clientKey) {
         CompletableFuture<String> result = new CompletableFuture<>();
         try {
             executor.submit(() -> {
@@ -258,7 +259,9 @@ public class TorNetworkNodeNetlayer extends TorNetworkNode {
                     HsContainer hs;
                     synchronized (torLock) { // exclude shut down while the service is added
                         if (isShutDownStarted) throw new IllegalStateException("Shut down started while publishing hidden service");
-                        hs = tor.publishHiddenService(torMode.getHiddenServiceDirectory(name), port, localPort);
+                        List<String> flags = clientKey == null ? null : List.of("V3Auth");
+                        List<String> params = clientKey == null ? null : List.of("ClientAuthV3=" + clientKey);
+                        hs = tor.publishHiddenService(torMode.getHiddenServiceDirectory(name), port, localPort, flags, params);
                     }
                     hs.getHandler().attachHSReadyListener(hs.getHostname(), () -> {
                         log.info("Hidden service {} published on port {}", name, port); // not the hostname, which is half of a pairing code

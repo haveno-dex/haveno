@@ -18,6 +18,7 @@
 package haveno.desktop.main.account.content.pairing;
 
 import com.google.inject.Inject;
+import haveno.common.UserThread;
 import haveno.common.util.Tuple2;
 import haveno.core.locale.Res;
 import haveno.core.xmr.wallet.XmrWalletService;
@@ -71,8 +72,10 @@ public class PairingView extends ActivatableView<VBox, Void> {
     private Button enableButton, showCodeButton;
     private StackPane codePane;
     private ImageView qrCodeImageView;
-    private TextFieldWithCopyIcon addressTextField, passwordTextField;
+    private TextFieldWithCopyIcon addressTextField, passwordTextField, clientKeyTextField;
+    private Hyperlink clientKeyLink;
     private HBox fieldsBox, linksBox;
+    private VBox clientKeyBox;
     private boolean codeShown;
 
     @Inject
@@ -100,7 +103,7 @@ public class PairingView extends ActivatableView<VBox, Void> {
         enableButton = new AutoTooltipButton(Res.get("account.pairing.enable"));
         enableButton.getStyleClass().add("action-button");
         enableButton.setOnAction(e -> unlock(() -> {
-            pairingService.enable();
+            pairingService.enable(false);
             showCode();
         }));
         VBox.setMargin(enableButton, new Insets(12, 0, 0, 0)); // a paragraph's gap between the text and the button
@@ -116,26 +119,28 @@ public class PairingView extends ActivatableView<VBox, Void> {
 
         addressTextField = new TextFieldWithCopyIcon();
         passwordTextField = new TextFieldWithCopyIcon();
+        clientKeyTextField = new TextFieldWithCopyIcon();
         VBox addressBox = getTopLabelWithVBox(Res.get("account.pairing.address"), addressTextField).second;
         VBox passwordBox = getTopLabelWithVBox(Res.get("account.pairing.password"), passwordTextField).second;
+        clientKeyBox = getTopLabelWithVBox(Res.get("account.pairing.key"), clientKeyTextField).second;
         HBox.setHgrow(addressBox, Priority.ALWAYS);
         passwordBox.setPrefWidth(340);
         fieldsBox = new HBox(20, addressBox, passwordBox);
         fieldsBox.setMaxWidth(FIELDS_WIDTH);
+        clientKeyBox.setMaxWidth(FIELDS_WIDTH);
 
         warningLabel = new AutoTooltipLabel(Res.get("account.pairing.warning"));
 
         Hyperlink newCodeLink = new Hyperlink(Res.get("account.pairing.newCode"));
         newCodeLink.setOnAction(e -> {
             newCodeLink.setVisited(false);
-            confirm(Res.get("account.pairing.newCode.confirm"), () -> {
-                try {
-                    pairingService.disable();
-                    pairingService.enable();
-                } finally {
-                    updateState();
-                }
-            });
+            confirm(Res.get("account.pairing.newCode.confirm"), () -> newCode(!pairingService.getClientKey().isEmpty()));
+        });
+        clientKeyLink = new Hyperlink();
+        clientKeyLink.setOnAction(e -> {
+            clientKeyLink.setVisited(false);
+            boolean add = pairingService.getClientKey().isEmpty();
+            confirm(Res.get(add ? "account.pairing.addKey.confirm" : "account.pairing.removeKey.confirm"), () -> newCode(add));
         });
         Hyperlink disableLink = new Hyperlink(Res.get("account.pairing.disable"));
         disableLink.setOnAction(e -> {
@@ -146,16 +151,16 @@ public class PairingView extends ActivatableView<VBox, Void> {
                 updateState();
             });
         });
-        linksBox = new HBox(30, newCodeLink, disableLink);
+        linksBox = new HBox(30, newCodeLink, clientKeyLink, disableLink);
         linksBox.setAlignment(Pos.CENTER);
 
-        VBox content = new VBox(12, titleLabel, infoLabel, busyAnimation, enableButton, codePane, stepsLabel, fieldsBox, warningLabel, linksBox);
+        VBox content = new VBox(12, titleLabel, infoLabel, busyAnimation, enableButton, codePane, stepsLabel, fieldsBox, clientKeyBox, warningLabel, linksBox);
         content.setAlignment(Pos.TOP_CENTER);
         content.setMinHeight(Region.USE_PREF_SIZE); // the tab scrolls instead
 
         // spacers seat the content in the upper third, as in the receive view, by the height
-        // of its tallest state, the shown code, so the title keeps its place in every state
-        List<Node> tallest = List.of(titleLabel, codePane, stepsLabel, fieldsBox, warningLabel, linksBox);
+        // of its tallest state, the shown code with a key, so the title keeps its place in every state
+        List<Node> tallest = List.of(titleLabel, codePane, stepsLabel, fieldsBox, clientKeyBox, warningLabel, linksBox);
         Region topSpacer = new Region();
         Region bottomSpacer = new Region();
         VBox.setVgrow(bottomSpacer, Priority.ALWAYS);
@@ -205,6 +210,16 @@ public class PairingView extends ActivatableView<VBox, Void> {
         updateState();
     }
 
+    // a new address and new secrets, with a client key if one is required
+    private void newCode(boolean clientKeyRequired) {
+        try {
+            pairingService.disable();
+            pairingService.enable(clientKeyRequired);
+        } finally {
+            UserThread.execute(this::updateState); // once the service has cleared the address of the replaced code
+        }
+    }
+
     private void updateState() {
         String address = pairingService.addressProperty().get();
         String error = pairingService.errorMessageProperty().get();
@@ -212,6 +227,7 @@ public class PairingView extends ActivatableView<VBox, Void> {
         boolean enabled = available && pairingService.isEnabled();
         boolean ready = enabled && address != null;
         boolean shown = ready && codeShown;
+        String clientKey = pairingService.getClientKey();
 
         if (!available) infoLabel.setText(Res.get("account.pairing.unavailable"));
         else if (!enabled) infoLabel.setText(Res.get("account.pairing.info"));
@@ -225,15 +241,19 @@ public class PairingView extends ActivatableView<VBox, Void> {
         show(codePane, ready);
         show(stepsLabel, ready);
         show(fieldsBox, shown);
+        show(clientKeyBox, shown && !clientKey.isEmpty());
         show(warningLabel, shown);
         show(linksBox, enabled);
         showCodeButton.setVisible(!shown);
+        clientKeyLink.setText(Res.get(clientKey.isEmpty() ? "account.pairing.addKey" : "account.pairing.removeKey"));
 
         String password = pairingService.getPassword();
-        qrCodeImageView.setImage(ready ? new Image(new ByteArrayInputStream(GUIUtil.generateQrCodePng(shown ? address + ";" + password : HIDDEN_CODE, 300, 300))) : null);
+        String code = address + ";" + password + (clientKey.isEmpty() ? "" : ";" + clientKey);
+        qrCodeImageView.setImage(ready ? new Image(new ByteArrayInputStream(GUIUtil.generateQrCodePng(shown ? code : HIDDEN_CODE, 300, 300))) : null);
         qrCodeImageView.setEffect(shown ? null : new GaussianBlur(20));
         addressTextField.setText(shown ? address : "");
         passwordTextField.setText(shown ? password : "");
+        clientKeyTextField.setText(shown ? clientKey : "");
     }
 
     private static void show(Node node, boolean visible) {
