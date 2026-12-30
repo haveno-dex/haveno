@@ -474,7 +474,7 @@ configure(project(':common')) {
         }
 
         // override transitive dependency and use latest version from haveno
-        implementation(group: 'com.github.haveno-dex', name: 'jtorctl') { version { strictly "[d38f9e8b9598dec3eeda8c6139bdfd66e27b8bd1]" } }
+        implementation(group: 'com.github.haveno-dex', name: 'jtorctl') { version { strictly "[5885a56c99164ef4e5396542a83677832e542efb]" } }
     }
 }
 

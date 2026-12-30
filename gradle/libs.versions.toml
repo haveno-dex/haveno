@@ -36,7 +36,7 @@ logback = "1.5.38"
 lombok = "1.18.46"
 mockito = "5.23.0"
 # Tor browser version 16.0.4 and tor binary version: 0.4.9.18
-netlayer = "763c3ea3bf"
+netlayer = "c2232ce410"
 protobuf = "4.35.0"
 pushy = "0.15.4"
 slf4j = "2.0.18"
