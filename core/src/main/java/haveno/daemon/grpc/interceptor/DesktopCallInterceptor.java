@@ -35,11 +35,11 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 /**
- * Refuses the calls which change state owned by the desktop application while it serves the api.
+ * Refuses the calls which change state owned by the desktop application, and the read of the wallet seed, while it serves the api.
  */
 public class DesktopCallInterceptor implements ServerInterceptor {
 
-    // the account, its passwords, the monero node and the lifetime of the application
+    // the account, its passwords and seed, the monero node and the lifetime of the application
     private static final Set<String> REFUSED_METHODS = Stream.of(
             AccountGrpc.getCreateAccountMethod(),
             AccountGrpc.getCreateAccountFromSeedMethod(),
@@ -54,6 +54,7 @@ public class DesktopCallInterceptor implements ServerInterceptor {
             WalletsGrpc.getRemoveWalletPasswordMethod(),
             WalletsGrpc.getLockWalletMethod(),
             WalletsGrpc.getUnlockWalletMethod(),
+            WalletsGrpc.getGetXmrSeedMethod(), // a copy of the seed cannot be taken back
             XmrConnectionsGrpc.getAddConnectionMethod(),
             XmrConnectionsGrpc.getRemoveConnectionMethod(),
             XmrConnectionsGrpc.getSetConnectionMethod(),

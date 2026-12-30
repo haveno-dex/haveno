@@ -53,6 +53,11 @@ public class DesktopCallInterceptorTest {
     }
 
     @Test
+    public void testDesktopRefusesTheWalletSeed() {
+        assertEquals(Status.Code.FAILED_PRECONDITION, call(WalletsGrpc.getGetXmrSeedMethod()).getCode());
+    }
+
+    @Test
     public void testDesktopServesOtherCalls() {
         assertNull(call(AccountGrpc.getIsAccountOpenMethod()));
         assertNull(call(WalletsGrpc.getGetBalancesMethod()));
@@ -65,6 +70,7 @@ public class DesktopCallInterceptorTest {
         coreContext.setApiUser(true);
 
         assertNull(call(AccountGrpc.getOpenAccountMethod()));
+        assertNull(call(WalletsGrpc.getGetXmrSeedMethod()));
         assertNull(call(ShutdownServerGrpc.getStopMethod()));
     }
 
