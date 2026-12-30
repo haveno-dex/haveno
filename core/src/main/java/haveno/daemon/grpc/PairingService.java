@@ -27,6 +27,7 @@ import haveno.common.util.Utilities;
 import haveno.core.user.Preferences;
 import haveno.network.p2p.network.NetworkNode;
 import haveno.network.p2p.network.SetupListener;
+import haveno.network.p2p.network.TorMode;
 import haveno.network.p2p.network.TorNetworkNodeNetlayer;
 import io.grpc.ManagedChannel;
 import io.grpc.Server;
@@ -49,7 +50,7 @@ import org.bouncycastle.crypto.params.X25519PrivateKeyParameters;
 public class PairingService {
 
     public static final int PORT = 2134; // the onion port the mobile apps connect to
-    private static final String NAME = "pairing";
+    private static final String NAME = TorMode.PAIRING_HIDDEN_SERVICE_NAME;
     private static final BaseEncoding BASE32 = BaseEncoding.base32().omitPadding(); // as tor reads keys
 
     private final Preferences preferences;
