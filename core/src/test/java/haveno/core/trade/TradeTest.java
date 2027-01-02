@@ -1286,6 +1286,52 @@ public class TradeTest {
             // a nack of the request which the trade sent fails it
             fixture.receive(new AckMessage(fixture.peer.getNodeAddress(), AckMessageSourceType.TRADE_MESSAGE, InitTradeRequest.class.getSimpleName(), "sent", "trade-id", false, "offer taken"));
             verify(fixture.trade).setErrorMessage("offer taken");
+
+            // the same nack leaves the trade as it is once the init phase has passed
+            when(fixture.trade.getPhase()).thenReturn(Trade.Phase.DEPOSIT_REQUESTED);
+            fixture.receive(new AckMessage(fixture.peer.getNodeAddress(), AckMessageSourceType.TRADE_MESSAGE, InitTradeRequest.class.getSimpleName(), "sent", "trade-id", false, "late"));
+            verify(fixture.trade).setErrorMessage(any());
+        }
+    }
+
+    @Test
+    public void testDepositErrorResponseKeepsTheStateOfAMakerWhoseErrorHandlingIsScheduled() {
+        try (CancelFixture fixture = new CancelFixture()) {
+            ProcessModel process = fixture.trade.getProcessModel();
+            TradePeer arbitrator = fixture.trade.getArbitrator();
+            NodeAddress arbitratorAddress = new NodeAddress("arbitrator.onion", 9999);
+            arbitrator.setNodeAddress(arbitratorAddress);
+            when(fixture.trade.getVerifiedTradePeer(any())).thenReturn(arbitrator);
+            when(fixture.trade.getPhase()).thenReturn(Trade.Phase.DEPOSIT_REQUESTED);
+            when(fixture.trade.getMaker()).thenReturn(fixture.self);
+            when(fixture.trade.getTaker()).thenReturn(fixture.peer);
+            when(process.getOfferId()).thenReturn("trade-id");
+            DepositResponse response = new DepositResponse("trade-id", "uid", Version.getP2PMessageVersion(), 0, "error", 0, 0);
+            when(process.getTradeMessage()).thenReturn(response);
+
+            // the failed state stops the wallet polling which a maker's scheduled error handling goes on by
+            when(fixture.trade.isMaker()).thenReturn(true);
+            when(fixture.trade.isProtocolErrorHandlingScheduled()).thenReturn(true);
+            fixture.self.setDepositTxHash("maker");
+            fixture.peer.setDepositTxHash("taker");
+            fixture.receiveDirect(response, arbitratorAddress);
+            verify(fixture.trade).setInitError(any());
+            verify(fixture.trade, never()).setStateIfValidTransitionTo(any());
+
+            // the wallet is not polled without the taker's deposit tx hash, so the error response fails the trade
+            fixture.peer.setDepositTxHash(null);
+            fixture.receiveDirect(response, arbitratorAddress);
+            verify(fixture.trade).setStateIfValidTransitionTo(Trade.State.PUBLISH_DEPOSIT_TX_REQUEST_FAILED);
+
+            // as it fails a taker's trade, and a trade with no error handling scheduled
+            fixture.peer.setDepositTxHash("taker");
+            when(fixture.trade.isMaker()).thenReturn(false);
+            fixture.receiveDirect(response, arbitratorAddress);
+            verify(fixture.trade, times(2)).setStateIfValidTransitionTo(Trade.State.PUBLISH_DEPOSIT_TX_REQUEST_FAILED);
+            when(fixture.trade.isMaker()).thenReturn(true);
+            when(fixture.trade.isProtocolErrorHandlingScheduled()).thenReturn(false);
+            fixture.receiveDirect(response, arbitratorAddress);
+            verify(fixture.trade, times(3)).setStateIfValidTransitionTo(Trade.State.PUBLISH_DEPOSIT_TX_REQUEST_FAILED);
         }
     }
 

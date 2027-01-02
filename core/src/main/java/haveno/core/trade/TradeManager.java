@@ -594,7 +594,19 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
             Set<Runnable> initWalletTasks = new HashSet<Runnable>();
             for (Trade trade : trades) {
                 initWalletTasks.add(() -> {
-                    if (isShutDownStarted || trade.getInitError() != null) return;
+                    if (isShutDownStarted) return;
+                    if (trade.getInitError() != null) {
+
+                        // complete cleanup which deleted the wallet but did not finish before the last shutdown
+                        ThreadUtils.submitToPool(() -> {
+                            try {
+                                if (failedTradesManager.getObservableList().contains(trade) && !trade.isArbitrator() && !trade.walletExists()) trade.maybeCompleteProtocolErrorCleanup();
+                            } catch (Exception e) {
+                                log.warn("Error cleaning up failed {} {} whose wallet is deleted: {}", trade.getClass().getSimpleName(), trade.getShortId(), e.getMessage(), e);
+                            }
+                        });
+                        return;
+                    }
                     try {
                         trade.initializeWallet();
 

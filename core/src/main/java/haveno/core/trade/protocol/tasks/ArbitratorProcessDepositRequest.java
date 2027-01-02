@@ -109,7 +109,9 @@ public class ArbitratorProcessDepositRequest extends TradeTask {
                         log.warn("Not sending deposit response nack for trade {} because the deposit txs may have been relayed", trade.getId());
                         return;
                     }
-                    sendDepositResponsesOnce(trade.getProcessModel().error == null ? "Arbitrator failed to publish deposit txs within timeout for trade " + trade.getId() : trade.getProcessModel().error.getMessage());
+                    Throwable error = trade.getProcessModel().error;
+                    String errorMessage = error == null ? "Arbitrator failed to publish deposit txs within timeout for trade " + trade.getId() : error.getMessage();
+                    sendDepositResponsesOnce(errorMessage == null || errorMessage.isEmpty() ? error.getClass().getName() : errorMessage); // never empty so failure is not mistaken for success
                 } else if (newState.ordinal() >= Trade.State.ARBITRATOR_PUBLISHED_DEPOSIT_TXS.ordinal()) {
                     sendDepositResponsesOnce(null);
                 }

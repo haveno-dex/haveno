@@ -48,7 +48,10 @@ public class ProcessDepositResponse extends TradeTask {
           DepositResponse message = (DepositResponse) processModel.getTradeMessage();
           if (message.getErrorMessage() != null) {
             log.warn("Deposit response has error message for {} {}: {}", trade.getClass().getSimpleName(), trade.getShortId(), message.getErrorMessage());
-            trade.setStateIfValidTransitionTo(Trade.State.PUBLISH_DEPOSIT_TX_REQUEST_FAILED);
+
+            // a maker's scheduled error handling goes on by polling the wallet for the deposit txs, which the failed state stops
+            boolean isPolledForErrorHandling = trade.isMaker() && trade.isProtocolErrorHandlingScheduled() && trade.getMaker().getDepositTxHash() != null && (trade.getTaker().getDepositTxHash() != null || trade.hasBuyerAsTakerWithoutDeposit());
+            if (!isPolledForErrorHandling) trade.setStateIfValidTransitionTo(Trade.State.PUBLISH_DEPOSIT_TX_REQUEST_FAILED);
             trade.setInitError(new RuntimeException(message.getErrorMessage()));
             complete();
             return;
