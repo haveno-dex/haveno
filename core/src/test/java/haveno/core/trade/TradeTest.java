@@ -28,6 +28,7 @@ import haveno.common.crypto.Sig;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
 import haveno.common.proto.network.NetworkEnvelope;
+import haveno.common.taskrunner.TaskRunner;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
 import haveno.core.api.model.OfferInfo;
@@ -49,6 +50,7 @@ import haveno.core.support.dispute.DisputeResult.Winner;
 import haveno.core.trade.messages.CancelTradeMessage;
 import haveno.core.trade.messages.DepositResponse;
 import haveno.core.trade.messages.DepositsConfirmedMessage;
+import haveno.core.trade.messages.InitMultisigRequest;
 import haveno.core.trade.messages.InitTradeRequest;
 import haveno.core.trade.messages.PaymentReceivedMessage;
 import haveno.core.trade.messages.PaymentSentMessage;
@@ -64,6 +66,8 @@ import haveno.core.trade.protocol.TradeProtocol;
 import haveno.core.trade.protocol.tasks.ArbitratorSendDisputeOpenedMessageToBuyer;
 import haveno.core.trade.protocol.tasks.ArbitratorSendDisputeOpenedMessageToSeller;
 import haveno.core.trade.protocol.tasks.BuyerSendPaymentSentMessageToSeller;
+import haveno.core.trade.protocol.tasks.ProcessInitMultisigRequest;
+import haveno.core.trade.protocol.tasks.ProcessInitTradeRequest;
 import haveno.core.trade.protocol.tasks.ProcessPaymentReceivedMessage;
 import haveno.core.trade.protocol.tasks.SellerSendPaymentReceivedMessageToArbitrator;
 import haveno.core.trade.protocol.tasks.SellerSendPaymentReceivedMessageToBuyer;
@@ -1287,6 +1291,66 @@ public class TradeTest {
             fixture.receive(new AckMessage(fixture.peer.getNodeAddress(), AckMessageSourceType.TRADE_MESSAGE, InitTradeRequest.class.getSimpleName(), "sent", "trade-id", false, "offer taken"));
             verify(fixture.trade).setErrorMessage("offer taken");
         }
+    }
+
+    @Test
+    public void testArbitratorPriceAdoptedOnlyUntilContractIsCreated() throws Exception {
+        Trade trade = mock(Trade.class, RETURNS_DEEP_STUBS);
+        TradePeer arbitrator = mock(TradePeer.class);
+        InitMultisigRequest request = mock(InitMultisigRequest.class);
+        when(request.getOfferId()).thenReturn("offer");
+        when(request.getTradePrice()).thenReturn(2L);
+        when(request.getPreparedMultisigHex()).thenReturn("other"); // ends the task after the price is handled
+        when(arbitrator.getPreparedMultisigHex()).thenReturn("prepared");
+        when(trade.getProcessModel().getOfferId()).thenReturn("offer");
+        when(trade.getProcessModel().getTradeMessage()).thenReturn(request);
+        when(trade.getTradePeer(any(NodeAddress.class))).thenReturn(arbitrator);
+        when(trade.getArbitrator()).thenReturn(arbitrator);
+        when(trade.getPrice().getValue()).thenReturn(1L);
+        var run = ProcessInitMultisigRequest.class.getDeclaredMethod("run");
+        run.setAccessible(true);
+
+        run.invoke(new ProcessInitMultisigRequest(mock(TaskRunner.class), trade));
+        verify(trade.getOffer(), never()).verifyTradePrice(anyLong(), anyBoolean());
+        verify(trade.getProcessModel().getTradeManager(), never()).setTradePrice(any(), anyLong());
+
+        when(trade.getContract()).thenReturn(null);
+        run.invoke(new ProcessInitMultisigRequest(mock(TaskRunner.class), trade));
+        verify(trade.getOffer()).verifyTradePrice(2L, true);
+        verify(trade.getProcessModel().getTradeManager()).setTradePrice(trade, 2L);
+    }
+
+    @Test
+    public void testTakerAdoptsArbitratorPriceOnlyUntilContractIsCreated() throws Exception {
+        Trade trade = mock(BuyerAsTakerTrade.class, RETURNS_DEEP_STUBS);
+        NodeAddress maker = new NodeAddress("maker.onion", 1);
+        NodeAddress taker = new NodeAddress("taker.onion", 1);
+        InitTradeRequest request = mock(InitTradeRequest.class);
+        when(request.getOfferId()).thenReturn("offer");
+        when(request.getTradeAmount()).thenReturn(1L);
+        when(request.getTradePrice()).thenReturn(2L);
+        when(request.getMakerNodeAddress()).thenReturn(maker);
+        when(request.getTakerNodeAddress()).thenReturn(taker);
+        when(request.getArbitratorNodeAddress()).thenReturn(new NodeAddress("other.onion", 1)); // ends the task after the price is handled
+        when(trade.getArbitrator().getNodeAddress()).thenReturn(new NodeAddress("arbitrator.onion", 1));
+        when(trade.getProcessModel().getOfferId()).thenReturn("offer");
+        when(trade.getProcessModel().getTradeMessage()).thenReturn(request);
+        when(trade.getOffer().getId()).thenReturn("offer");
+        when(trade.getOffer().getAmount()).thenReturn(BigInteger.ONE);
+        when(trade.getOffer().getMinAmount()).thenReturn(BigInteger.ONE);
+        when(trade.getAmount()).thenReturn(BigInteger.ONE);
+        when(trade.getMaker().getNodeAddress()).thenReturn(maker);
+        when(trade.getTaker().getNodeAddress()).thenReturn(taker);
+        var run = ProcessInitTradeRequest.class.getDeclaredMethod("run");
+        run.setAccessible(true);
+
+        run.invoke(new ProcessInitTradeRequest(mock(TaskRunner.class), trade));
+        verify(trade.getOffer()).verifyTradePrice(2L, true);
+        verify(trade, never()).setPrice(anyLong());
+
+        when(trade.getContract()).thenReturn(null);
+        run.invoke(new ProcessInitTradeRequest(mock(TaskRunner.class), trade));
+        verify(trade).setPrice(2L);
     }
 
     @Test
