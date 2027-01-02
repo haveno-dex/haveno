@@ -17,9 +17,12 @@
 
 package haveno.core.offer;
 
+import com.google.common.primitives.Bytes;
 import haveno.common.app.Capabilities;
 import haveno.common.app.Capability;
 import haveno.common.config.Config;
+import haveno.common.crypto.Hash;
+import haveno.common.crypto.PubKeyRing;
 import haveno.common.util.Utilities;
 import haveno.core.monetary.Price;
 import haveno.core.monetary.Volume;
@@ -29,6 +32,7 @@ import haveno.core.util.VolumeUtil;
 import haveno.core.xmr.wallet.Restrictions;
 
 import java.math.BigInteger;
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 import java.util.GregorianCalendar;
 import java.util.Map;
@@ -47,6 +51,19 @@ public class OfferRestrictions {
 
     public static boolean isValidOfferId(String id) {
         return id != null && OFFER_ID.matcher(id).matches();
+    }
+
+    // an id whose uuid is not random (version 4) must name its maker
+    public static boolean isValidOfferId(String id, PubKeyRing maker) {
+        if (!isValidOfferId(id)) return false;
+        int hashIndex = id.indexOf('-') + 9;
+        return id.charAt(hashIndex + 6) == '4' || id.startsWith(getOfferIdHash(id.substring(0, hashIndex), maker), hashIndex);
+    }
+
+    // the uuid of an offer id ends with a hash of the id's start and its maker's keys, as uuid version 8
+    public static String getOfferIdHash(String idStart, PubKeyRing maker) {
+        String hash = Utilities.encodeToHex(Hash.getSha256Hash(Bytes.concat(idStart.getBytes(StandardCharsets.UTF_8), maker.toProtoMessage().toByteArray())));
+        return "-" + hash.substring(0, 4) + "-8" + hash.substring(4, 7) + "-" + hash.substring(7, 11) + "-" + hash.substring(11, 23);
     }
 
     public static boolean isValidMarketPriceMargin(OfferDirection direction, double margin) {

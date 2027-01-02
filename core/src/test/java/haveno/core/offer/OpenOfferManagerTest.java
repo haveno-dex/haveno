@@ -99,6 +99,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -245,9 +246,9 @@ public class OpenOfferManagerTest {
         PubKeyRing attackerKeys = new PubKeyRing(Sig.generateKeyPair().getPublic(), arbKeys.getEncryptionPubKey());
         Arbitrator arbitrator = new Arbitrator(new NodeAddress("arbitrator:9999"), arbKeys, List.of("en"), 0,
                 new byte[0], "", null, null, null);
-        OfferPayload victim = bookOffer(OfferUtil.getRandomOfferId(), makerKeys, arbitrator, signing.getPrivate(), 1);
+        OfferPayload victim = bookOffer(randomOfferId(), makerKeys, arbitrator, signing.getPrivate(), 1);
         OfferPayload forgedId = bookOffer(victim.getId(), attackerKeys, arbitrator, null, 2);
-        OfferPayload forgedImages = bookOffer(OfferUtil.getRandomOfferId(), attackerKeys, arbitrator, null, 2);
+        OfferPayload forgedImages = bookOffer(randomOfferId(), attackerKeys, arbitrator, null, 2);
         ArrayDeque<Runnable> queuedTasks = new ArrayDeque<>();
         boolean[] deferTasks = {false};
         try (MockedStatic<ThreadUtils> threads = mockStatic(ThreadUtils.class);
@@ -307,7 +308,7 @@ public class OpenOfferManagerTest {
             verify(arbitrators).getVerifiedDisputeAgents();
             assertEquals(List.of(replacement), book.getOffers().stream().map(Offer::getOfferPayload).toList());
 
-            OfferPayload superseding = bookOffer(OfferUtil.getRandomOfferId(), makerKeys, arbitrator, signing.getPrivate(), 5);
+            OfferPayload superseding = bookOffer(randomOfferId(), makerKeys, arbitrator, signing.getPrivate(), 5);
             listener.getValue().onAdded(List.of(bookEntry(superseding)));
             assertEquals(List.of(superseding), book.getOffers().stream().map(Offer::getOfferPayload).toList());
             forgedId.setArbitratorSigner(new NodeAddress("unknown-arbitrator:9999"));
@@ -336,6 +337,16 @@ public class OpenOfferManagerTest {
             OfferPayload maxInfo = OfferPayload.fromProto(signed.setExtraInfo("x".repeat(Restrictions.getMaxExtraInfoLength())).build());
             listener.getValue().onAdded(List.of(bookEntry(maxInfo)));
             assertEquals(List.of(maxInfo), book.getOffers().stream().map(Offer::getOfferPayload).toList());
+
+            // an id which names its maker is refused from another maker, also while its offer is off the book
+            OfferPayload named = bookOffer(OfferUtil.getRandomOfferId(makerKeys), makerKeys, arbitrator, signing.getPrivate(), 6);
+            OfferPayload claim = bookOffer(named.getId(), attackerKeys, arbitrator, null, 6);
+            claim.setReserveTxKeyImages(List.of("other-key-image"));
+            claim.setArbitratorSignature(HavenoUtils.sign(signing.getPrivate(), claim.getSignatureHash()));
+            listener.getValue().onAdded(List.of(bookEntry(claim)));
+            assertFalse(book.hasOffer(named.getId()));
+            listener.getValue().onAdded(List.of(bookEntry(named)));
+            assertEquals(List.of(named), book.getOffers().stream().map(Offer::getOfferPayload).toList());
         }
     }
 
@@ -365,11 +376,11 @@ public class OpenOfferManagerTest {
         Arbitrator lateArbitrator = new Arbitrator(new NodeAddress("late-arbitrator:9999"), new PubKeyRing(lateSigning.getPublic(), makerKeys.getEncryptionPubKey()),
                 List.of("en"), 0, new byte[0], "", null, null, null);
         when(arbitrators.getVerifiedDisputeAgents()).thenReturn(Map.of(arbitrator.getNodeAddress(), arbitrator));
-        OfferPayload original = bookOffer(OfferUtil.getRandomOfferId(), makerKeys, arbitrator, signing.getPrivate(), 1);
+        OfferPayload original = bookOffer(randomOfferId(), makerKeys, arbitrator, signing.getPrivate(), 1);
         // edits keep the offer date, so revisions are told apart by content only
         OfferPayload edited = OfferPayload.fromProto(original.toProtoMessage().getOfferPayload().toBuilder().setPrice(original.getPrice() + 1).build());
         edited.setArbitratorSignature(HavenoUtils.sign(signing.getPrivate(), edited.getSignatureHash()));
-        OfferPayload waiting = bookOffer(OfferUtil.getRandomOfferId(), makerKeys, lateArbitrator, null, 2);
+        OfferPayload waiting = bookOffer(randomOfferId(), makerKeys, lateArbitrator, null, 2);
         waiting.setReserveTxKeyImages(List.of("other-key-image"));
         waiting.setArbitratorSignature(HavenoUtils.sign(lateSigning.getPrivate(), waiting.getSignatureHash()));
         try (MockedStatic<ThreadUtils> threads = mockStatic(ThreadUtils.class);
@@ -427,6 +438,11 @@ public class OpenOfferManagerTest {
         payload.setReserveTxKeyImages(List.of("reserved-key-image"));
         if (signer != null) payload.setArbitratorSignature(HavenoUtils.sign(signer, payload.getSignatureHash()));
         return payload;
+    }
+
+    // an offer id with a random uuid, as made before ids named their maker
+    private static String randomOfferId() {
+        return "offer-" + UUID.randomUUID() + "-1150";
     }
 
     private ProtectedStorageEntry bookEntry(OfferPayload payload) {
@@ -1809,7 +1825,7 @@ public class OpenOfferManagerTest {
                 assertTrue(release.await(10, TimeUnit.SECONDS));
                 throw new IllegalStateException("verification failed");
             }).when(context.walletService).verifyReserveTx(anyString(), any(), any(), any(), any(), anyString(), anyString(), anyString(), anyString(), any());
-            SignOfferRequest request = context.request(OfferUtil.getRandomOfferId(), context.makerKeys);
+            SignOfferRequest request = context.request(randomOfferId(), context.makerKeys);
             ExecutorService dispatcher = Executors.newSingleThreadExecutor();
             try {
                 var arrival = dispatcher.submit(() -> context.receive(request));
@@ -1821,7 +1837,7 @@ public class OpenOfferManagerTest {
                 when(changedEncryptionKey.getSignaturePubKey()).thenReturn(signatureKey);
                 context.receive(context.request(request.getOfferId(), changedEncryptionKey));
                 assertTrue(context.executor.getQueue().isEmpty());
-                context.receive(context.request(OfferUtil.getRandomOfferId(), context.makerKeys));
+                context.receive(context.request(randomOfferId(), context.makerKeys));
                 assertEquals(1, context.executor.getQueue().size());
                 verify(context.p2p, never()).sendEncryptedDirectMessage(any(), any(), any(AckMessage.class), any());
 
@@ -1880,16 +1896,16 @@ public class OpenOfferManagerTest {
                 return new MoneroTx().setFee(BigInteger.ONE);
             }).when(context.walletService).verifyReserveTx(anyString(), any(), any(), any(), any(), anyString(), anyString(), anyString(), anyString(), any());
             try {
-                context.receive(context.request(OfferUtil.getRandomOfferId(), context.makerKeys));
+                context.receive(context.request(randomOfferId(), context.makerKeys));
                 assertTrue(verifying.await(5, TimeUnit.SECONDS));
-                for (int i = 0; i < 32; i++) context.receive(context.request(OfferUtil.getRandomOfferId(), context.keys()));
+                for (int i = 0; i < 32; i++) context.receive(context.request(randomOfferId(), context.keys()));
                 assertEquals(16, context.executor.getQueue().size());
                 assertEquals(1, context.executor.getLargestPoolSize());
                 verify(context.p2p, never()).sendEncryptedDirectMessage(any(), any(), any(AckMessage.class), any());
                 CountDownLatch shutdown = new CountDownLatch(1);
                 context.manager.shutDown(shutdown::countDown);
                 assertTrue(context.executor.isShutdown());
-                context.receive(context.request(OfferUtil.getRandomOfferId(), context.keys()));
+                context.receive(context.request(randomOfferId(), context.keys()));
                 release.countDown();
                 assertTrue(shutdown.await(5, TimeUnit.SECONDS));
                 assertFalse(interrupted.get());
@@ -1905,7 +1921,7 @@ public class OpenOfferManagerTest {
     public void testSigningAuthenticatesRequestsAndPreservesSuccessfulVerification() throws Exception {
         keyRing.generateKeys(null);
         try (SigningRequestContext context = new SigningRequestContext()) {
-            SignOfferRequest request = context.request(OfferUtil.getRandomOfferId(), context.makerKeys);
+            SignOfferRequest request = context.request(randomOfferId(), context.makerKeys);
             DecryptedMessageWithPubKey impostor = mock(DecryptedMessageWithPubKey.class);
             when(impostor.getNetworkEnvelope()).thenReturn(request);
             when(impostor.getSignaturePubKey()).thenReturn(mock(PublicKey.class));
@@ -1936,15 +1952,27 @@ public class OpenOfferManagerTest {
     @Test
     public void testOfferIdSigning() throws Exception {
         keyRing.generateKeys(null);
-        String id = OfferUtil.getRandomOfferId();
+        PubKeyRing maker = keyRing.getPubKeyRing();
+        PubKeyRing otherMaker = new PubKeyRing(Sig.generateKeyPair().getPublic(), maker.getEncryptionPubKey());
+        String id = OfferUtil.getRandomOfferId(maker);
         assertTrue(HavenoUtils.isSignatureValid(keyRing.getPubKeyRing(), id, HavenoUtils.signOfferId(keyRing, id)));
         try (SigningRequestContext context = new SigningRequestContext()) {
             for (String invalid : List.of("", "a".repeat(1000), "a".repeat(64), "{}", id + "\n")) {
                 assertThrows(IllegalArgumentException.class, () -> HavenoUtils.signOfferId(keyRing, invalid));
                 context.receive(context.request(invalid, context.makerKeys));
             }
+
+            // an id which names its maker is valid for that maker alone, an id with a random uuid (version 4) for any maker
+            assertTrue(OfferRestrictions.isValidOfferId(id, maker));
+            assertFalse(OfferRestrictions.isValidOfferId(id, otherMaker));
+            assertTrue(OfferRestrictions.isValidOfferId("offer-01234567-89ab-4cde-8f01-23456789abcd-1150", otherMaker));
+            assertFalse(OfferRestrictions.isValidOfferId("offer-01234567-89ab-5cde-8f01-23456789abcd-1150", otherMaker));
+            context.receive(context.request(id, otherMaker));
             context.executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
             verify(context.walletService, never()).verifyReserveTx(anyString(), any(), any(), any(), any(), anyString(), anyString(), anyString(), anyString(), any());
+            context.receive(context.request(id, maker));
+            context.executor.submit(() -> {}).get(5, TimeUnit.SECONDS);
+            verify(context.walletService).verifyReserveTx(anyString(), any(), any(), any(), any(), anyString(), anyString(), anyString(), anyString(), any());
         }
     }
 
@@ -1952,7 +1980,7 @@ public class OpenOfferManagerTest {
     public void testSigningBindsPayloadKeyImagesToVerifiedReserveClaim() throws Exception {
         keyRing.generateKeys(null);
         try (SigningRequestContext context = new SigningRequestContext()) {
-            SignOfferRequest request = context.request(OfferUtil.getRandomOfferId(), context.makerKeys);
+            SignOfferRequest request = context.request(randomOfferId(), context.makerKeys);
             for (List<String> images : Arrays.asList(List.of("victim-key-image"), List.<String>of(), null)) {
                 when(request.getOfferPayload().getReserveTxKeyImages()).thenReturn(images);
                 context.receive(request);
@@ -1991,7 +2019,7 @@ public class OpenOfferManagerTest {
     public void testSigningRequiresNameAndTradeLimitOfCustomPaymentMethod() throws Exception {
         keyRing.generateKeys(null);
         try (SigningRequestContext context = new SigningRequestContext()) {
-            SignOfferRequest request = context.request(OfferUtil.getRandomOfferId(), context.makerKeys);
+            SignOfferRequest request = context.request(randomOfferId(), context.makerKeys);
             OfferPayload payload = request.getOfferPayload();
             when(payload.getPaymentMethodId()).thenReturn(PaymentMethod.CUSTOM_ID);
             when(payload.getBaseCurrencyCode()).thenReturn("XMR");

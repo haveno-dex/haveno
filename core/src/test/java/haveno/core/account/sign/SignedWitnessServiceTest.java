@@ -28,7 +28,6 @@ import haveno.common.crypto.Sig;
 import haveno.common.util.Utilities;
 import haveno.core.account.witness.AccountAgeWitness;
 import haveno.core.filter.FilterManager;
-import haveno.core.offer.OfferUtil;
 import haveno.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
 import haveno.network.p2p.P2PService;
 import haveno.network.p2p.storage.payload.PersistableNetworkPayload;
@@ -51,6 +50,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -209,7 +209,7 @@ public class SignedWitnessServiceTest {
                 signer1PubKey, witnessOwner1PubKey, date1, tradeAmount1));
         // a signer signs the hash of each storage entry and the id of an offer it takes, and an arbitrator its storage key at registration
         byte[] entryHash = Hash.getSha256Hash(new byte[]{1});
-        byte[] offerId = OfferUtil.getRandomOfferId().getBytes(Charsets.UTF_8);
+        byte[] offerId = ("offer-" + UUID.randomUUID() + "-1150").getBytes(Charsets.UTF_8);
         KeyPair attacker = Sig.generateKeyPair();
         byte[] attackerPubKey = Sig.getPublicKeyBytes(attacker.getPublic());
         for (SignedWitness replay : List.of(
