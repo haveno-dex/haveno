@@ -57,6 +57,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
 import java.util.function.BiConsumer;
+import java.util.stream.Stream;
 import javax.annotation.Nullable;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -363,6 +364,14 @@ public class CoreAccountService {
         if (passwordRecoveryRequired) throw new IllegalStateException("Close Haveno and copy the complete data directory before using password recovery.");
     }
 
+    // The api and pairing keys of every network in the data directory: whoever holds one can serve its address.
+    public List<File> getApiAndPairingHiddenServiceDirs() {
+        File[] networkDirs = config.appDataDir.listFiles();
+        checkState(networkDirs != null, "Cannot list " + config.appDataDir);
+        return Arrays.stream(networkDirs).map(dir -> new File(dir, config.torDir.getName()))
+                .flatMap(torDir -> Stream.of(TorMode.getApiHiddenServiceDir(torDir), TorMode.getPairingHiddenServiceDir(torDir))).toList();
+    }
+
     // TODO: share common code with BackupView to backup
     public void backupAccount(int bufferSize, Consumer<InputStream> consume, Consumer<Exception> error) {
         new Thread(() -> { // off the user thread, which must not block on flushing, closing wallets and the transfer
@@ -370,6 +379,7 @@ public class CoreAccountService {
             try {
                 checkNotRestarting();
                 checkBackupAllowed();
+                List<File> apiAndPairingDirs = getApiAndPairingHiddenServiceDirs(); // read before the account closes, so a failure leaves it open
 
                 // flush all known persistence objects to disk before locking the keys: encrypted stores
                 // skip writes while the key ring is locked, which would silently back up stale files
@@ -388,11 +398,12 @@ public class CoreAccountService {
                 log.info("Zipping directory " + dataDir);
 
                 // exclude monero binaries so they're reinstalled with permissions and the api hidden service keys which identify this installation
-                List<File> excludedFiles = Arrays.asList(
+                List<File> excludedFiles = new ArrayList<>(Arrays.asList(
                         new File(XmrWalletService.getMoneroWalletRpcPath()),
                         new File(XmrLocalNode.getMonerodPath()),
                         TorMode.getApiHiddenServiceDir(config.torDir)
-                );
+                ));
+                excludedFiles.addAll(apiAndPairingDirs);
 
                 Thread zipThread = new Thread(() -> {
                     try {

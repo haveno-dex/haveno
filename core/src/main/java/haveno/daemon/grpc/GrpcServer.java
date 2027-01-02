@@ -23,7 +23,7 @@ import haveno.common.ThreadUtils;
 import haveno.common.config.Config;
 import haveno.core.api.AccountServiceListener;
 import haveno.core.api.CoreAccountService;
-import haveno.core.api.CoreContext;
+import haveno.daemon.grpc.interceptor.DesktopCallInterceptor;
 import haveno.daemon.grpc.interceptor.PasswordAuthInterceptor;
 import haveno.network.p2p.network.NetworkNode;
 import haveno.network.p2p.network.SetupListener;
@@ -34,11 +34,14 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BiFunction;
 import io.grpc.Metadata;
 import io.grpc.ServerCall;
 import io.grpc.ServerCallHandler;
 import io.grpc.ServerInterceptor;
 import io.grpc.Server;
+import io.grpc.ServerBuilder;
+import io.grpc.inprocess.InProcessServerBuilder;
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
 import lombok.extern.slf4j.Slf4j;
 
@@ -52,14 +55,15 @@ public class GrpcServer {
     private final Config config;
     private final CoreAccountService coreAccountService;
     private final NetworkNode networkNode;
+    private final BiFunction<ServerBuilder<?>, PasswordAuthInterceptor, Server> serverFactory;
     private final Server server;
     private volatile boolean isShutDownStarted;
 
     @Inject
-    public GrpcServer(CoreContext coreContext,
-                      Config config,
+    public GrpcServer(Config config,
                       CoreAccountService coreAccountService,
                       NetworkNode networkNode,
+                      DesktopCallInterceptor desktopCallInterceptor,
                       PasswordAuthInterceptor passwordAuthInterceptor,
                       GrpcAccountService accountService,
                       GrpcDisputeAgentsService disputeAgentsService,
@@ -77,15 +81,13 @@ public class GrpcServer {
                       GrpcXmrConnectionService moneroConnectionsService,
                       GrpcXmrNodeService moneroNodeService) {
 
-        if (config.apiPassword == null || config.apiPassword.isBlank())
-            throw new IllegalStateException("Cannot start the gRPC API with an empty apiPassword; set --apiPassword to a strong secret");
-
         this.config = config;
         this.coreAccountService = coreAccountService;
         this.networkNode = networkNode;
-        this.server = NettyServerBuilder.forAddress(new InetSocketAddress(config.apiBindAddress, config.apiPort))
+        this.serverFactory = (builder, authInterceptor) -> builder
                 .addService(shutdownService)
-                .intercept(passwordAuthInterceptor)
+                .intercept(desktopCallInterceptor) // runs after the password check, interceptors run in reverse order
+                .intercept(authInterceptor)
                 .addService(interceptForward(accountService, config.disableRateLimits ? interceptors() : accountService.interceptors()))
                 .addService(interceptForward(disputeAgentsService, config.disableRateLimits ? interceptors() : disputeAgentsService.interceptors()))
                 .addService(interceptForward(disputesService, config.disableRateLimits ? interceptors() : disputesService.interceptors()))
@@ -101,8 +103,7 @@ public class GrpcServer {
                 .addService(interceptForward(moneroConnectionsService, config.disableRateLimits ? interceptors() : moneroConnectionsService.interceptors()))
                 .addService(interceptForward(moneroNodeService, config.disableRateLimits ? interceptors() :  moneroNodeService.interceptors()))
                 .build();
-
-        coreContext.setApiUser(true);
+        this.server = serverFactory.apply(NettyServerBuilder.forAddress(new InetSocketAddress(config.apiBindAddress, config.apiPort)), passwordAuthInterceptor);
     }
 
     private ServerInterceptor[] interceptors() {
@@ -119,7 +120,14 @@ public class GrpcServer {
         };
     }
 
+    // serves the same services inside this process under another password, with rate limits of its own
+    public Server buildInProcessServer(String name, String password) {
+        return serverFactory.apply(InProcessServerBuilder.forName(name), new PasswordAuthInterceptor(password));
+    }
+
     public void start() {
+        if (config.apiPassword == null || config.apiPassword.isBlank())
+            throw new IllegalStateException("Cannot start the gRPC API with an empty apiPassword; set --apiPassword to a strong secret");
 
         // stop serving once the account is deleted or restored, so the reply to that call is the last from this instance
         coreAccountService.addListener(new AccountServiceListener() {

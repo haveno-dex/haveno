@@ -161,4 +161,20 @@ public class FileUtilTest {
 
         assertFalse(root.exists());
     }
+
+    @Test
+    public void copyDirectoryLeavesOutTheExcludedDirectory(@TempDir Path dir) throws IOException {
+        Path source = Files.createDirectories(dir.resolve("source"));
+        Path excluded = Files.createDirectories(source.resolve("a/b/excluded"));
+        Files.writeString(excluded.resolve("key"), "key");
+        Files.writeString(source.resolve("a/b/other"), "other");
+        Files.createDirectories(source.resolve("excluded")); // the same name at another place
+        Path destination = dir.resolve("destination");
+
+        FileUtil.copyDirectory(source.toFile(), destination.toFile(), List.of(excluded.toFile()));
+
+        assertEquals("other", Files.readString(destination.resolve("a/b/other")));
+        assertTrue(Files.isDirectory(destination.resolve("excluded")));
+        assertFalse(Files.exists(destination.resolve("a/b/excluded")));
+    }
 }

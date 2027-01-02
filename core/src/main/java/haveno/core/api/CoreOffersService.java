@@ -147,7 +147,7 @@ public class CoreOffersService {
         List<Offer> offers = new ArrayList<>(offerBookService.getOffers()).stream()
                 .filter(o -> !o.isMyOffer(keyRing))
                 .filter(o -> {
-                    Result result = offerFilter.canTakeOffer(o, coreContext.isApiUser());
+                    Result result = offerFilter.canTakeOffer(o, true); // taken through the api
                     return result.isValid() || result == Result.HAS_NO_PAYMENT_ACCOUNT_VALID_FOR_OFFER ||
                             result == Result.HAS_NO_SIGNED_PAYMENT_ACCOUNT;
                 })
@@ -175,6 +175,12 @@ public class CoreOffersService {
         Offer offer = getOffer(id);
         if (!payloadHash.equalsIgnoreCase(Utilities.encodeToHex(offer.getOfferPayloadHash()))) {
             throw new IllegalStateException(format("offer with id '%s' and payload hash '%s' not found", id, payloadHash));
+        }
+
+        // next to the desktop a take gets its own instance, since the desktop cancels the availability check of a listed offer
+        if (!coreContext.isApiUser()) {
+            offer = new Offer(offer.getOfferPayload());
+            offer.setPriceFeedService(priceFeedService);
         }
         return offer;
     }
@@ -364,6 +370,11 @@ public class CoreOffersService {
             if (openOffer.isReserved()) {
                 throw new IllegalStateException("Cannot edit offer " + offer.getId() + " because it's reserved");
             }
+
+            // cannot edit offer in edit mode, since the edit which ends last would replace the other
+            if (openOfferManager.isInEditMode(openOffer)) {
+                throw new IllegalStateException("Cannot edit offer " + offer.getId() + " because it's being edited");
+            }
             // get payment account
             if (paymentAccountId.isEmpty()) paymentAccountId = offer.getOfferPayload().getMakerPaymentAccountId();
             PaymentAccount paymentAccount = user.getPaymentAccount(paymentAccountId);
@@ -493,6 +504,12 @@ public class CoreOffersService {
 
     void deactivateOffer(String offerId, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         OpenOffer openOffer = getMyOffer(offerId);
+
+        // an offer in edit mode returns to its state when the edit ends
+        if (openOfferManager.isInEditMode(openOffer)) {
+            errorMessageHandler.handleErrorMessage("Cannot deactivate offer " + offerId + " because it's being edited");
+            return;
+        }
         openOfferManager.deactivateOpenOffer(openOffer, false, () -> {
 
             // an offer which is still pending, reserved or available was not deactivated and would be posted all the same

@@ -172,11 +172,11 @@ public class BackupView extends ActivatableView<GridPane, Void> {
                             if (!flushed.await(2, TimeUnit.MINUTES)) throw new IllegalStateException("Timed out flushing data before backup");
                         }
 
-                        // copy data directory to backup directory
+                        // copy data directory to backup directory, without the keys of the api and pairing addresses
                         String dateString = new SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.ROOT).format(new Date());
                         String destination = Paths.get(backupDirectory, "haveno_backup_" + dateString).toString();
                         File destinationFile = new File(destination);
-                        FileUtil.copyDirectory(dataDir, destinationFile);
+                        FileUtil.copyDirectory(dataDir, destinationFile, accountService.getApiAndPairingHiddenServiceDirs());
 
                         // delete monerod and monero-wallet-rpc binaries from backup so they're reinstalled with permissions
                         File monerod = new File(destinationFile, XmrLocalNode.MONEROD_NAME);

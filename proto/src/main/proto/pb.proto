@@ -2003,6 +2003,8 @@ message PreferencesPayload {
     bool use_native_xmr_wallet = 80;
     int32 repeat_notification_sound_seconds = 81;
     bool auto_complete_trades = 82;
+    string pairing_password = 83;
+    string pairing_client_key = 84;
 }
 
 message AutoConfirmSettings {

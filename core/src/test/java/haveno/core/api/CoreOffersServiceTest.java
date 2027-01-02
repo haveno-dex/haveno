@@ -45,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -71,11 +72,15 @@ public class CoreOffersServiceTest {
         Offer offer = mock(Offer.class);
         when(offer.getId()).thenReturn(OFFER_ID);
         when(offer.getOfferPayloadHash()).thenReturn(hash);
+        OfferPayload offerPayload = mock(OfferPayload.class);
+        when(offer.getOfferPayload()).thenReturn(offerPayload);
         OfferBookService offerBookService = mock(OfferBookService.class);
         when(offerBookService.getOffers()).thenReturn(List.of(offer));
         OfferFilterService offerFilter = mock(OfferFilterService.class);
         when(offerFilter.canTakeOffer(eq(offer), anyBoolean())).thenReturn(OfferFilterService.Result.VALID);
-        CoreOffersService service = new CoreOffersService(mock(CoreContext.class), mock(KeyRing.class),
+        CoreContext coreContext = mock(CoreContext.class);
+        when(coreContext.isApiUser()).thenReturn(true);
+        CoreOffersService service = new CoreOffersService(coreContext, mock(KeyRing.class),
                 mock(CoreWalletsService.class), mock(CreateOfferService.class), offerBookService, offerFilter,
                 mock(OpenOfferManager.class), mock(OfferUtil.class), mock(User.class), mock(PriceFeedService.class),
                 mock(CorePersistenceProtoResolver.class));
@@ -91,6 +96,12 @@ public class CoreOffersServiceTest {
         // the offer is not found with the hash of another payload, as after an edit
         assertThrows(IllegalStateException.class, () -> service.getOffer(OFFER_ID, Utilities.encodeToHex(new byte[32])));
         assertThrows(IllegalStateException.class, () -> service.getOffer(OFFER_ID, "ab"));
+
+        // next to the desktop a take gets its own instance of the offer
+        when(coreContext.isApiUser()).thenReturn(false);
+        Offer ownOffer = service.getOffer(OFFER_ID, payloadHash);
+        assertNotSame(offer, ownOffer);
+        assertSame(offerPayload, ownOffer.getOfferPayload());
     }
 
     // an edit of extra info alone keeps the arbitrator signature, so its length is checked before the offer is touched
@@ -149,6 +160,14 @@ public class CoreOffersServiceTest {
             verify(resultHandler).handleResult();
             verifyNoInteractions(errorMessageHandler);
         }
+
+        // an offer in edit mode returns to its state when the edit ends
+        ResultHandler resultHandler = mock(ResultHandler.class);
+        ErrorMessageHandler errorMessageHandler = mock(ErrorMessageHandler.class);
+        when(openOfferManager.isInEditMode(openOffer)).thenReturn(true);
+        service.deactivateOffer(OFFER_ID, resultHandler, errorMessageHandler);
+        verify(errorMessageHandler).handleErrorMessage(contains("because it's being edited"));
+        verifyNoInteractions(resultHandler);
     }
 
     // an edit of the margin alone keeps the arbitrator signature, so an edit is checked before the offer is touched
@@ -204,6 +223,12 @@ public class CoreOffersServiceTest {
         // a trigger price for a fixed price is refused by the manager only once the offer has left the book
         service.editOffer(OFFER_ID, "USD", "100", false, 0, "90", "", "", editedOffer -> { }, errorMessageHandler);
         verify(errorMessageHandler).handleErrorMessage(contains("Cannot set trigger price for fixed price offers"));
+
+        // an offer in edit mode would be replaced by the edit which ends last
+        when(openOfferManager.isInEditMode(openOffer)).thenReturn(true);
+        service.editOffer(OFFER_ID, "USD", "", true, 0.015, "", "", "", editedOffer -> { }, errorMessageHandler);
+        verify(errorMessageHandler).handleErrorMessage(contains("because it's being edited"));
+        when(openOfferManager.isInEditMode(openOffer)).thenReturn(false);
         verify(openOfferManager, never()).editOpenOfferStart(any(), any(), any());
 
         // a valid margin passes the check, so the edit starts

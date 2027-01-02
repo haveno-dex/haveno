@@ -75,7 +75,7 @@ public class CoreTradesServiceTest {
         TakeOfferModel takeOfferModel = mock(TakeOfferModel.class);
         when(takeOfferModel.getFundsNeededForTrade()).thenReturn(BigInteger.ONE);
         TradeManager tradeManager = mock(TradeManager.class);
-        CoreTradesService service = new CoreTradesService(mock(CoreContext.class), mock(CoreWalletsService.class),
+        CoreTradesService service = new CoreTradesService(mock(CoreWalletsService.class),
                 mock(BtcWalletService.class), mock(ClosedTradableManager.class), takeOfferModel, tradeManager,
                 mock(TraderChatManager.class), mock(TradeUtil.class), offerUtil, user);
 
@@ -103,7 +103,7 @@ public class CoreTradesServiceTest {
         OfferPayload offerPayload = mock(OfferPayload.class);
         CoreOffersService offersService = mock(CoreOffersService.class);
         when(offersService.getOffer(OFFER_ID, "hash")).thenReturn(new Offer(offerPayload));
-        CoreTradesService tradesService = new CoreTradesService(mock(CoreContext.class), mock(CoreWalletsService.class),
+        CoreTradesService tradesService = new CoreTradesService(mock(CoreWalletsService.class),
                 mock(BtcWalletService.class), mock(ClosedTradableManager.class), mock(TakeOfferModel.class), mock(TradeManager.class),
                 mock(TraderChatManager.class), mock(TradeUtil.class), mock(OfferUtil.class), mock(User.class));
         CoreApi api = new CoreApi(null, null, null, null, null, null, offersService, null, null, tradesService, null, null, null, null, null, null, null);

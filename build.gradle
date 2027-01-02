@@ -587,6 +587,18 @@ configure(project(':core')) {
         implementation(libs.guice) {
             exclude(module: 'guava')
         }
+        implementation(libs.grpc.stub) {
+            exclude(module: 'animal-sniffer-annotations')
+            exclude(module: 'guava')
+        }
+        implementation(libs.grpc.netty.shaded) {
+            exclude(module: 'animal-sniffer-annotations')
+            exclude(module: 'guava')
+        }
+        implementation(libs.grpc.inprocess) {
+            exclude(module: 'animal-sniffer-annotations')
+            exclude(module: 'guava')
+        }
         implementation(libs.httpclient5) {
             exclude(module: 'commons-codec')
         }

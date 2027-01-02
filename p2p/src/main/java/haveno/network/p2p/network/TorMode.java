@@ -45,6 +45,12 @@ public abstract class TorMode {
      */
     public static final String API_HIDDEN_SERVICE_NAME = "api";
 
+    /**
+     * Name of the hidden service which pairs a mobile app. Whoever holds its key
+     * can serve the pairing address, so it is left out of account backups.
+     */
+    public static final String PAIRING_HIDDEN_SERVICE_NAME = "pairing";
+
     protected final File torDir;
 
     /**
@@ -89,6 +95,10 @@ public abstract class TorMode {
 
     public static File getApiHiddenServiceDir(File torDir) {
         return new File(new File(torDir, HIDDEN_SERVICE_DIRECTORY), API_HIDDEN_SERVICE_NAME);
+    }
+
+    public static File getPairingHiddenServiceDir(File torDir) {
+        return new File(new File(torDir, HIDDEN_SERVICE_DIRECTORY), PAIRING_HIDDEN_SERVICE_NAME);
     }
 
     /**

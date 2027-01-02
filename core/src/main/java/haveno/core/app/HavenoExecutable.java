@@ -108,7 +108,7 @@ public abstract class HavenoExecutable implements GracefulShutDownHandler, Haven
     private final List<ResultHandler> shutdownResultHandlers = new ArrayList<>();
     private boolean isShutdownComplete;
     private boolean systemExitRequested;
-    private boolean isReadOnly;
+    protected boolean isReadOnly;
     private Thread keepRunningThread;
     private final Object keepRunningLock = new Object();
     private AtomicInteger keepRunningResult = new AtomicInteger(EXIT_SUCCESS);

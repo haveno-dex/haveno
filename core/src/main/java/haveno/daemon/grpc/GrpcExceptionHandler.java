@@ -19,6 +19,7 @@ package haveno.daemon.grpc;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import haveno.common.UserThread;
 import io.grpc.Status;
 import static io.grpc.Status.INVALID_ARGUMENT;
 import static io.grpc.Status.UNKNOWN;
@@ -50,7 +51,7 @@ class GrpcExceptionHandler {
         log.error("", t);
         var grpcStatusRuntimeException = wrapException(t);
         responseObserver.onError(grpcStatusRuntimeException);
-        throw grpcStatusRuntimeException;
+        rethrow(grpcStatusRuntimeException);
     }
 
     // Account errors explain which password is active and how to recover; retain that outer message.
@@ -60,7 +61,7 @@ class GrpcExceptionHandler {
                 : mapGrpcErrorStatus(t, "unexpected error on server");
         var error = new StatusRuntimeException(status);
         responseObserver.onError(error);
-        throw error;
+        rethrow(error);
     }
 
     public synchronized void handleExceptionAsWarning(Logger log,
@@ -71,7 +72,7 @@ class GrpcExceptionHandler {
         log.warn(calledMethod + " -> " + t.getMessage());
         var grpcStatusRuntimeException = wrapException(t);
         responseObserver.onError(grpcStatusRuntimeException);
-        throw grpcStatusRuntimeException;
+        rethrow(grpcStatusRuntimeException);
     }
 
     public void handleErrorMessage(Logger log,
@@ -83,7 +84,12 @@ class GrpcExceptionHandler {
         var grpcStatusRuntimeException = new StatusRuntimeException(
                 UNKNOWN.withDescription(errorMessage));
         responseObserver.onError(grpcStatusRuntimeException);
-        throw grpcStatusRuntimeException;
+        rethrow(grpcStatusRuntimeException);
+    }
+
+    // not rethrown on the user thread, where the application would report the error of a client as its own
+    private static void rethrow(StatusRuntimeException e) {
+        if (!UserThread.isUserThread(Thread.currentThread())) throw e;
     }
 
     private StatusRuntimeException wrapException(Throwable t) {

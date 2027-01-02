@@ -74,7 +74,6 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 @Slf4j
 class CoreTradesService {
 
-    private final CoreContext coreContext;
     // Dependencies on core api services in this package must be kept to an absolute
     // minimum, but some trading functions require an unlocked wallet's key, so an
     // exception is made in this case.
@@ -88,8 +87,7 @@ class CoreTradesService {
     private final User user;
 
     @Inject
-    public CoreTradesService(CoreContext coreContext,
-                             CoreWalletsService coreWalletsService,
+    public CoreTradesService(CoreWalletsService coreWalletsService,
                              BtcWalletService btcWalletService,
                              ClosedTradableManager closedTradableManager,
                              TakeOfferModel takeOfferModel,
@@ -98,7 +96,6 @@ class CoreTradesService {
                              TradeUtil tradeUtil,
                              OfferUtil offerUtil,
                              User user) {
-        this.coreContext = coreContext;
         this.coreWalletsService = coreWalletsService;
         this.btcWalletService = btcWalletService;
         this.closedTradableManager = closedTradableManager;
@@ -168,7 +165,7 @@ class CoreTradesService {
                     offer,
                     paymentAccountId,
                     useSavingsWallet,
-                    coreContext.isApiUser(),
+                    true, // taken through the api
                     offerAvailableHandler,
                     resultHandler::accept,
                     errorMessageHandler

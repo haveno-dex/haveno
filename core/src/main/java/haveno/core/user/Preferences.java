@@ -1012,6 +1012,21 @@ public final class Preferences implements PersistedDataHost, BridgeAddressProvid
         requestPersistence();
     }
 
+    // written before this returns, so secrets which were replaced cannot come back after a crash
+    public void setPairingSecrets(String password, String clientKey) {
+        String previousPassword = prefPayload.getPairingPassword();
+        String previousClientKey = prefPayload.getPairingClientKey();
+        prefPayload.setPairingPassword(password);
+        prefPayload.setPairingClientKey(clientKey);
+        try {
+            persistenceManager.persistNowAndWait();
+        } catch (RuntimeException e) {
+            prefPayload.setPairingPassword(previousPassword); // not written, so the stored secrets stay in effect
+            prefPayload.setPairingClientKey(previousClientKey);
+            throw e;
+        }
+    }
+
     public void setNotifyOnPreRelease(boolean value) {
         prefPayload.setNotifyOnPreRelease(value);
         requestPersistence();

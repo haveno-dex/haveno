@@ -43,6 +43,7 @@ import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
@@ -318,8 +319,9 @@ public class FileUtil {
 
     }
 
-    public static void copyDirectory(File source, File destination) throws IOException {
-        FileUtils.copyDirectory(source, destination);
+    // Copies the directory without the excluded files and directories.
+    public static void copyDirectory(File source, File destination, Collection<File> excludedFiles) throws IOException {
+        FileUtils.copyDirectory(source, destination, file -> !excludedFiles.contains(file));
     }
 
     public static File createNewFile(Path path) throws IOException {

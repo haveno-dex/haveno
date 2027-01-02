@@ -2326,7 +2326,11 @@ public class GUIUtil {
     }
 
     public static Tuple2<StackPane, ImageView> getBigQrCodePane() {
-        return getQrCodePane(BIG_QR_CODE_SIZE, null);
+        return getBigQrCodePane(BIG_QR_CODE_SIZE);
+    }
+
+    public static Tuple2<StackPane, ImageView> getBigQrCodePane(int qrCodeSize) {
+        return getQrCodePane(qrCodeSize, null);
     }
 
     public static Tuple2<StackPane, ImageView> getBigXmrQrCodePane(int qrCodeSize) {
