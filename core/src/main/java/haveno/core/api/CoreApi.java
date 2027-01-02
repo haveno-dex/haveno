@@ -554,6 +554,12 @@ public class CoreApi {
         paymentAccountsService.validateFormField(form, fieldId, value);
     }
 
+    public long getTradeLimit(String paymentAccountId, String currencyCode, String direction, boolean buyerAsTakerWithoutDeposit) {
+        // account signatures are loaded with the domain services
+        if (!appStartupState.isAllDomainServicesInitialized()) throw new IllegalStateException("trade limit is not yet available");
+        return paymentAccountsService.getTradeLimit(paymentAccountId, currencyCode, direction, buyerAsTakerWithoutDeposit);
+    }
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Prices
     ///////////////////////////////////////////////////////////////////////////////////////////

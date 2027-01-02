@@ -30,6 +30,7 @@ import haveno.core.locale.CurrencyUtil;
 import static haveno.core.locale.CurrencyUtil.findAsset;
 import static haveno.core.locale.CurrencyUtil.getCryptoCurrency;
 import haveno.core.locale.TradeCurrency;
+import haveno.core.offer.OfferDirection;
 import haveno.core.payment.AssetAccount;
 import haveno.core.payment.CryptoCurrencyAccount;
 import haveno.core.payment.InstantCryptoCurrencyAccount;
@@ -186,6 +187,16 @@ public class CorePaymentAccountsService {
 
         // validate form field
         paymentAccount.validateFormField(form, fieldId, value);
+    }
+
+    long getTradeLimit(String paymentAccountId, String currencyCode, String direction, boolean buyerAsTakerWithoutDeposit) {
+        PaymentAccount paymentAccount = getPaymentAccount(paymentAccountId);
+        if (paymentAccount == null) throw new IllegalArgumentException(format("Payment account with id %s not found", paymentAccountId));
+        String upperCaseCurrencyCode = currencyCode.toUpperCase(Locale.ROOT);
+        if (paymentAccount.getTradeCurrencies().stream().noneMatch(tradeCurrency -> tradeCurrency.getCode().equals(upperCaseCurrencyCode))) {
+            throw new IllegalArgumentException("Payment account does not support trade currency: " + upperCaseCurrencyCode);
+        }
+        return accountAgeWitnessService.getMyTradeLimit(paymentAccount, upperCaseCurrencyCode, OfferDirection.valueOf(direction.toUpperCase(Locale.ROOT)), buyerAsTakerWithoutDeposit);
     }
 
     private void verifyAccountNameUnique(String accountName) {
