@@ -399,7 +399,12 @@ task packageInstallers {
             jpackageTempDir.mkdirs()
 
             // Package rpm
+            // haveno.spec is the template of jpackage 21 with the desktop entry kept on upgrade
+            if (!executeCmd(jPackageFilePath + " --version").readLines().any { it.startsWith("21.") }) {
+                throw new GradleException("desktop/package/linux/jpackage.rpm/haveno.spec is for jpackage 21, rebuild it from the template.spec of this JDK")
+            }
             executeCmd(jPackageFilePath + commonOpts + linuxOpts +
+                    " --resource-dir \"${project(':desktop').projectDir}/package/linux/jpackage.rpm\"" +
                     " --linux-package-deps /usr/bin/notify-send" +
                     " --linux-rpm-license-type AGPLv3" + // https://fedoraproject.org/wiki/Licensing:Main?rd=Licensing#Good_Licenses
                     " --type rpm")
