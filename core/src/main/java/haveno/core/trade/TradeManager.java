@@ -1289,6 +1289,12 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         ThreadUtils.submitToPool(() -> {
             if (isShutDownStarted) return;
             try {
+                // release a taker's inputs which no open offer or trade reserves
+                if (trade instanceof TakerTrade) xmrWalletService.thawOutputsIfUnreserved(trade.getSelf().getReserveTxKeyImages());
+            } catch (Exception e) {
+                log.warn("Error releasing inputs after removing trade {}", trade.getId(), e);
+            }
+            try {
                 // release inputs no longer owned by an open offer or trade
                 xmrWalletService.fixReservedOutputs();
             } catch (Exception e) {

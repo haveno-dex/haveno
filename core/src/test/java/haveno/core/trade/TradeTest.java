@@ -27,6 +27,7 @@ import haveno.common.crypto.PubKeyRing;
 import haveno.common.crypto.Sig;
 import haveno.common.handlers.ErrorMessageHandler;
 import haveno.common.handlers.ResultHandler;
+import haveno.common.persistence.PersistenceManager;
 import haveno.common.proto.network.NetworkEnvelope;
 import haveno.core.api.CoreNotificationService;
 import haveno.core.api.XmrConnectionService;
@@ -46,6 +47,7 @@ import haveno.core.payment.payload.ZelleAccountPayload;
 import haveno.core.support.dispute.Dispute;
 import haveno.core.support.dispute.DisputeResult;
 import haveno.core.support.dispute.DisputeResult.Winner;
+import haveno.core.trade.failed.FailedTradesManager;
 import haveno.core.trade.messages.CancelTradeMessage;
 import haveno.core.trade.messages.DepositResponse;
 import haveno.core.trade.messages.DepositsConfirmedMessage;
@@ -76,6 +78,7 @@ import haveno.network.p2p.AckMessage;
 import haveno.network.p2p.AckMessageSourceType;
 import haveno.network.p2p.DecryptedMessageWithPubKey;
 import haveno.network.p2p.NodeAddress;
+import haveno.network.p2p.P2PService;
 import haveno.network.p2p.SendMailboxMessageListener;
 import haveno.network.p2p.mailbox.MailboxMessageService;
 import haveno.network.p2p.network.CloseConnectionReason;
@@ -141,6 +144,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -1646,6 +1650,29 @@ public class TradeTest {
             verify(fixture.manager).sendAckMessage(any(), any(), eq(fixture.message), eq(true), any(), any());
             verify(fixture.mailbox).removeMailboxMsg(fixture.message);
         }
+    }
+
+    @Test
+    public void testRemovedTakerTradeReleasesItsUnreservedInputsThenReconciles() {
+        XmrWalletService walletService = mock(XmrWalletService.class);
+        TradeManager manager = newTradeManager(walletService);
+        Trade taker = newTrade(false);
+        taker.getSelf().setReserveTxKeyImages(List.of("taker input"));
+        doThrow(new IllegalStateException("wallet closed")).when(walletService).thawOutputsIfUnreserved(List.of("taker input"));
+        manager.unregisterTrade(taker);
+        verify(walletService, timeout(5000)).fixReservedOutputs();
+        verify(walletService).thawOutputsIfUnreserved(List.of("taker input"));
+
+        Trade maker = newTrade(true);
+        maker.getSelf().setReserveTxKeyImages(List.of("maker input"));
+        manager.unregisterTrade(maker);
+        verify(walletService, timeout(5000).times(2)).fixReservedOutputs();
+        verify(walletService, never()).thawOutputsIfUnreserved(List.of("maker input"));
+    }
+
+    private static TradeManager newTradeManager(XmrWalletService walletService) {
+        return new TradeManager(null, null, null, walletService, null, null, null, mock(ClosedTradableManager.class), mock(FailedTradesManager.class),
+                mock(P2PService.class), null, null, null, null, null, null, null, null, mock(PersistenceManager.class), null);
     }
 
     private static class CancelFixture implements AutoCloseable {

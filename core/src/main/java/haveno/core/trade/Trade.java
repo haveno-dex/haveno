@@ -2517,13 +2517,6 @@ public abstract class Trade extends XmrWalletBase implements Tradable, Model, Xm
                 return false;
             }
 
-            // unreserve taker's key images
-            if (this instanceof TakerTrade) {
-                ThreadUtils.submitToPool(() -> {
-                    xmrWalletService.thawOutputs(getSelf().getReserveTxKeyImages());
-                });
-            }
-
             // unreserve maker's open offer
             Optional<OpenOffer> openOffer = processModel.getOpenOfferManager().getOpenOffer(this.getId());
             if (this instanceof MakerTrade && openOffer.isPresent()) {

@@ -966,16 +966,19 @@ public class XmrWalletService extends XmrWalletBase {
      */
     public void fixReservedOutputs(Collection<String> expectedKeyImages) {
         synchronized (walletLock) {
-
-            // collect reserved outputs including split outputs awaiting reserve txs
-            OpenOfferManager openOfferManager = HavenoUtils.tradeManager.getOpenOfferManager();
-            List<OpenOffer> openOffers = openOfferManager.getOpenOffers();
-            Set<String> reservedKeyImages = getReservedKeyImages(openOffers);
-            for (OpenOffer openOffer : openOffers) reservedKeyImages.addAll(openOfferManager.getSplitOutputKeyImages(openOffer));
-
+            Set<String> reservedKeyImages = getReservedKeyImages();
             freezeReservedOutputs(reservedKeyImages);
             thawUnreservedOutputs(reservedKeyImages, expectedKeyImages);
         }
+    }
+
+    // collect reserved outputs including split outputs awaiting reserve txs
+    private Set<String> getReservedKeyImages() {
+        OpenOfferManager openOfferManager = HavenoUtils.tradeManager.getOpenOfferManager();
+        List<OpenOffer> openOffers = openOfferManager.getOpenOffers();
+        Set<String> reservedKeyImages = getReservedKeyImages(openOffers);
+        for (OpenOffer openOffer : openOffers) reservedKeyImages.addAll(openOfferManager.getSplitOutputKeyImages(openOffer));
+        return reservedKeyImages;
     }
 
     /**
@@ -984,12 +987,12 @@ public class XmrWalletService extends XmrWalletBase {
     public Set<String> getReservedKeyImages(List<OpenOffer> openOffers) {
         Set<String> reservedKeyImages = new HashSet<String>();
         for (Trade trade : HavenoUtils.tradeManager.getOpenTrades()) {
-            if (trade.getSelf().getReserveTxKeyImages() == null) continue;
-            reservedKeyImages.addAll(trade.getSelf().getReserveTxKeyImages());
+            List<String> keyImages = trade.getSelf().getReserveTxKeyImages(); // read once since a trade can reset it
+            if (keyImages != null) reservedKeyImages.addAll(keyImages);
         }
         for (OpenOffer openOffer : openOffers) {
-            if (openOffer.getOffer().getOfferPayload().getReserveTxKeyImages() == null) continue;
-            reservedKeyImages.addAll(openOffer.getOffer().getOfferPayload().getReserveTxKeyImages());
+            List<String> keyImages = openOffer.getOffer().getOfferPayload().getReserveTxKeyImages(); // read once since funding can reset it
+            if (keyImages != null) reservedKeyImages.addAll(keyImages);
         }
         return reservedKeyImages;
     }
@@ -1078,6 +1081,22 @@ public class XmrWalletService extends XmrWalletBase {
      * @param keyImages the key images to thaw (ignored if null or empty)
      */
     public void thawOutputs(Collection<String> keyImages) {
+        thawOutputs(keyImages, Collections.emptySet());
+    }
+
+    /**
+     * Thaw the given outputs which no open offer or trade reserves.
+     *
+     * @param keyImages the key images to thaw (ignored if null or empty)
+     */
+    public void thawOutputsIfUnreserved(Collection<String> keyImages) {
+        if (keyImages == null || keyImages.isEmpty()) return;
+        synchronized (walletLock) {
+            thawOutputs(keyImages, getReservedKeyImages());
+        }
+    }
+
+    private void thawOutputs(Collection<String> keyImages, Set<String> reservedKeyImages) {
         if (keyImages == null || keyImages.isEmpty()) return;
         synchronized (walletLock) {
 
@@ -1088,8 +1107,11 @@ public class XmrWalletService extends XmrWalletBase {
             frozenKeyImages.retainAll(keyImages);
             if (frozenKeyImages.isEmpty()) return;
 
-            // thaw outputs
-            for (String keyImage : frozenKeyImages) getInitializedWallet().thawOutput(keyImage);
+            // thaw outputs unless reserved
+            for (String keyImage : frozenKeyImages) {
+                MoneroWallet wallet = getInitializedWallet();
+                if (!reservedKeyImages.contains(keyImage)) wallet.thawOutput(keyImage);
+            }
             cacheNonPoolTxs();
             cacheWalletInfo();
             saveWallet();
