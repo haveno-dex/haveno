@@ -93,6 +93,7 @@ public class FilterManager {
     private ECKey filterSigningKey;
     private final Set<Filter> invalidFilters = new HashSet<>();
     private Consumer<String> filterWarningHandler;
+    private volatile boolean initialFiltersApplied;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -156,6 +157,12 @@ public class FilterManager {
                 .filter(protectedStoragePayload -> protectedStoragePayload instanceof Filter)
                 .map(protectedStoragePayload -> (Filter) protectedStoragePayload)
                 .forEach(this::onFilterAddedFromNetwork);
+
+        // warn to update for the resulting filter only, since superseded filters may be applied before it
+        initialFiltersApplied = true;
+        if (filterWarningHandler != null && requireUpdateToNewVersionForTrading()) {
+            filterWarningHandler.accept(Res.get("popup.warning.mandatoryUpdate.trading"));
+        }
 
         // On mainNet we expect to have received a filter object, if not show a popup to the user to inform the
         // Haveno devs.
@@ -244,7 +251,7 @@ public class FilterManager {
                         // filterWarningHandler.accept(Res.get("popup.warning.nodeBanned", Res.get("popup.warning.priceRelay")));
                     }
 
-                    if (requireUpdateToNewVersionForTrading()) {
+                    if (initialFiltersApplied && requireUpdateToNewVersionForTrading()) {
                         filterWarningHandler.accept(Res.get("popup.warning.mandatoryUpdate.trading"));
                     }
                 } catch (Exception e) {
