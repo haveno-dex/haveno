@@ -17,8 +17,8 @@
 
 package haveno.common.persistence;
 
+import haveno.common.crypto.AuthenticatedEncryption;
 import haveno.common.crypto.CryptoException;
-import haveno.common.crypto.Encryption;
 import haveno.common.file.FileUtil;
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -40,13 +40,14 @@ import lombok.extern.slf4j.Slf4j;
  * An append-only, encrypted, crash-safe record log.
  *
  * <p>Each record is framed as {@code [4-byte big-endian length][ciphertext]}, with
- * {@code ciphertext = Encryption.encryptPayloadWithHmac(record)}. The length prefix lives outside
+ * {@code ciphertext = AuthenticatedEncryption.encrypt(record)}; the hmac protected records of
+ * earlier versions are read as well. The length prefix lives outside
  * the ciphertext so frames can be located and a torn tail truncated without decrypting. Appends
  * fsync, so a crash or failed write (e.g. disk full) can only leave a partial trailing frame; the
  * log tracks its known-good length and truncates such a tear away before the next append.
  *
  * <p>Replay ({@link #readAllValidRecords()}) self-repairs: a torn tail is truncated back to the
- * last good frame, and mid-log corruption (bad length prefix or hmac) rebuilds the log from the
+ * last good frame, and mid-log corruption (bad length prefix or auth tag) rebuilds the log from the
  * valid prefix so the maximum recoverable history survives. The dropped bytes are always preserved
  * first in a timestamped copy under {@code backup_of_corrupted_data/}, suffixed
  * {@link #CORRUPT_BACKUP_SUFFIX} when the damage was not a torn tail.
@@ -59,6 +60,8 @@ import lombok.extern.slf4j.Slf4j;
 public class EncryptedAppendLog {
 
     public static final String CORRUPT_BACKUP_SUFFIX = ".corrupt";
+    // not bound to the file name, as a log is renamed and its records are moved between logs
+    private static final String ENCRYPTION_CONTEXT = "append-log";
 
     private final File dir;
     private final String fileName;
@@ -108,7 +111,7 @@ public class EncryptedAppendLog {
     public void appendAll(List<byte[]> records) throws CryptoException {
         if (records.isEmpty()) return;
         List<byte[]> ciphertexts = new ArrayList<>(records.size());
-        for (byte[] record : records) ciphertexts.add(Encryption.encryptPayloadWithHmac(record, secretKey));
+        for (byte[] record : records) ciphertexts.add(AuthenticatedEncryption.encrypt(record, secretKey, ENCRYPTION_CONTEXT));
         synchronized (lock) {
             if (!dir.exists() && !dir.mkdir()) log.warn("make dir failed {}", dir);
             repairTailBeforeAppend();
@@ -217,9 +220,9 @@ public class EncryptedAppendLog {
                     in.readFully(ciphertext);
                     byte[] record;
                     try {
-                        record = Encryption.decryptPayloadWithHmac(ciphertext, secretKey);
+                        record = AuthenticatedEncryption.decryptOrLegacy(ciphertext, secretKey, ENCRYPTION_CONTEXT);
                     } catch (CryptoException e) {
-                        // A fully-present frame that fails its HMAC is not a torn write -> real corruption.
+                        // A fully-present frame that fails authentication is not a torn write -> real corruption.
                         corrupt = true;
                         break;
                     }
@@ -296,7 +299,7 @@ public class EncryptedAppendLog {
                 try (FileOutputStream fos = new FileOutputStream(tempFile);
                      DataOutputStream out = new DataOutputStream(new BufferedOutputStream(fos))) {
                     for (byte[] record : records) {
-                        byte[] ciphertext = Encryption.encryptPayloadWithHmac(record, secretKey);
+                        byte[] ciphertext = AuthenticatedEncryption.encrypt(record, secretKey, ENCRYPTION_CONTEXT);
                         writeFrame(out, ciphertext);
                         written += 4L + ciphertext.length;
                     }
